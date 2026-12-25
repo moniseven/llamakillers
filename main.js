@@ -12,12 +12,14 @@
 //
 // If WebGL is missing, or the visitor prefers reduced motion, the poster image underneath stays.
 import { SCENES } from './scenes.js';
+import { HOLIDAYS, today } from './holidays.js';
 
 const cv = document.getElementById('stage'), $ = (id) => document.getElementById(id);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const gl = cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
 const BW = 2000, BANNER_H = 384;                     // the base picture's own units
-const LL = { x: 676, y: 30, w: 628, h: 1095 };       // the llama's box in those units
+const LL = { x: 572, y: 30, w: 856, h: 1095 };       // every pose's box in those units
+const BODY = 628;                                    // how wide the man himself is, for layout
 
 // ---------------------------------------------------------------- shaders
 const NOISE = `
@@ -89,10 +91,11 @@ void main(){
     c.rgb=mix(c.rgb,vec3(.80,.74,.60),paper);c.a*=a;}
   gl_FragColor=vec4(c.rgb*c.a,c.a);}`;
 
-const LLAMA_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx,ta,tb;uniform vec4 fa,fb;uniform float t,k,fl,fr,flash;uniform vec2 look;uniform vec3 tint,fcl,fcr;
+const LLAMA_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx,ta,tb;uniform vec4 fa,fb;uniform float t,k,fl,fr,flash;uniform vec2 look;uniform vec3 tint,fcl,fcr;uniform vec4 box;uniform vec3 cut;   // cut = dissolve amount, which side survives, glasses on
+${NOISE}
 void main(){
   // Work in the base picture's own units, so every number below can be read off the drawing.
-  vec2 q=vec2(${LL.x}.,${LL.y}.)+uv*vec2(${LL.w}.,${LL.h}.);
+  vec2 q=box.xy+uv*box.zw;vec2 q0=q;
   // Breathing: the chest swells outward and everything above it rises a little.
   float br=sin(t*1.45);
   float ch=exp(-pow((q.y-560.)/170.,2.));q.x-=(q.x-1000.)*.0075*br*ch;
@@ -107,7 +110,7 @@ void main(){
   // Dog tags swing on their chain.
   vec2 g=q-vec2(990.,460.);float gw=smoothstep(46.,20.,abs(g.x))*smoothstep(30.,70.,g.y)*smoothstep(118.,98.,g.y);
   q.x+=gw*g.y*.045*sin(t*1.45+1.);
-  vec2 s=(q-vec2(${LL.x}.,${LL.y}.))/vec2(${LL.w}.,${LL.h}.);
+  vec2 s=(q-box.xy)/box.zw;
   vec4 c=texture2D(tx,s);if(s.x<0.||s.x>1.||s.y<0.||s.y>1.)c=vec4(0);
   if(c.a<.004)discard;
   vec3 r=c.rgb;
@@ -117,7 +120,7 @@ void main(){
   float d1=dot(l1,l1),d2=dot(l2,l2);
   if(d1<1.){lens=smoothstep(1.,.72,d1);e=l1;}else if(d2<1.){lens=smoothstep(1.,.72,d2);e=l2;}
   float lum=dot(r,vec3(.3,.6,.1));
-  if(lens>0.){vec2 m=vec2(.5-e.x*(.33+.10*dot(e,e)),.52+e.y*(.36+.1*dot(e,e)));m.x+=look.x*.1;
+  if(lens*cut.z>0.){vec2 m=vec2(.5-e.x*(.33+.10*dot(e,e)),.52+e.y*(.36+.1*dot(e,e)));m.x+=look.x*.1;
     vec3 a=mix(texture2D(ta,m).rgb,texture2D(tb,m).rgb,smoothstep(.3,.7,k));
     r+=a*vec3(.92,.80,.62)*.62*lens*smoothstep(.42,.12,lum);}
   r*=tint;
@@ -125,7 +128,9 @@ void main(){
   float x=(q.x-1000.)/300.;
   r+=(c.rgb*1.25+.03)*(fcl*fl*smoothstep(.35,-1.,x)+fcr*fr*smoothstep(-.35,1.,x));
   r+=c.rgb*flash*.8;
-  float a=c.a;gl_FragColor=vec4(r*a,a);}`;
+  // Changing pose: the old body burns away exactly where the new one appears.
+  float a=c.a;if(cut.x>0.){float e=fbm(q0*.011+3.),x=cut.x*.86-.02;float m=smoothstep(x-.02,x+.02,e);a*=cut.y>0.?1.-m:m;r+=vec3(1.5,.58,.13)*exp(-pow((e-x)*38.,2.))*step(.02,cut.x)*step(cut.x,.98);}
+  gl_FragColor=vec4(r*a,a);}`;
 
 // A flying cut-out (the helicopters): tilt and mirror in the vertex stage, haze by distance.
 const FLY_VS = `attribute vec2 p;uniform vec4 rect;uniform vec2 res,rs;varying vec2 uv;void main(){uv=vec2(rs.y>0.?1.-p.x:p.x,p.y);vec2 q=(p-.5)*rect.zw;float a=rs.x;
@@ -142,7 +147,14 @@ void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
   else if(ty<2.5){float s=fbm(v*1.7+col.a*37.+c.r*50.);a=smoothstep(1.,.2,d+(s-.5)*1.1);c*=.75+.6*s-.18*v.y;add=0.;}   // smoke
   else if(ty<3.5){float g=atan(v.y,v.x);float s=.34+.66*pow(abs(cos(g*2.5+c.b*9.)),5.);a=smoothstep(s,s*.15,d);c=mix(c,vec3(1.,.95,.75),smoothstep(.45,.0,d));} // muzzle
   else if(ty<5.5&&ty>4.5){a=smoothstep(1.,.75,abs(v.y))*smoothstep(1.,.93,abs(v.x))*(.75+.25*abs(v.x));add=0.;}   // rotor blade
-  else if(ty>5.5){a=smoothstep(1.,.9,d)*(.35+.65*smoothstep(.2,1.,d));add=0.;}                                        // rotor disc
+  else if(ty>5.5&&ty<6.5){a=smoothstep(1.,.9,d)*(.35+.65*smoothstep(.2,1.,d));add=0.;}                                        // rotor disc
+  else if(ty>6.5&&ty<7.5){a=smoothstep(1.,.25,d);add=0.;}                                                            // snow
+  else if(ty>7.5&&ty<8.5){float b=length(v*vec2(3.4,2.5)-vec2(0.,.35));float g=exp(-d*d*4.);a=max(smoothstep(1.,.82,b),g*.55);c=mix(c*1.1,vec3(1.),smoothstep(.7,.0,length(v*vec2(3.4,2.5)-vec2(-.25,.05)))*.7);add=smoothstep(.8,1.05,b);}   // bulb
+  else if(ty>8.5&&ty<9.5){vec2 h2=vec2(abs(v.x)*1.15,-v.y*1.15+.18);float s=h2.x*h2.x+pow(h2.y-sqrt(h2.x)*.62,2.);a=smoothstep(.62,.54,s);c*=.82+.35*smoothstep(.4,-.6,v.y);add=0.;}             // heart
+  else if(ty>9.5&&ty<10.5){a=step(abs(v.x),.92)*step(abs(v.y),.92);c*=.75+.35*v.y*.5+.2;add=0.;}                     // confetti
+  else if(ty>10.5&&ty<11.5){float x=abs(v.x);float w=.30*sin(x*3.1)-.12+.10*abs(sin(x*9.));float b=smoothstep(.02,-.02,abs(v.y+.05*x)-max(w,0.)*(1.-x))+smoothstep(.17,.13,length(v*vec2(1.2,.7)))+smoothstep(.02,-.02,x*1.4+(-v.y-.30)*.9)*step(-.42,v.y)*step(v.y,-.1)*step(.02,x);a=clamp(b,0.,1.);add=0.;} // bat
+  else if(ty>11.5&&ty<12.5){float g=atan(v.x,-v.y);float s=.80*pow(abs(cos(g*1.5)),.42);a=smoothstep(s,s-.07,d);a=max(a,step(abs(v.x-.08*v.y),.06)*step(0.,v.y)*step(v.y,.95));c*=.8+.4*d;add=0.;}   // clover
+  else if(ty>12.5){float w=.52*(1.-v.x*v.x)*(1.-.18*abs(sin(v.x*12.)));a=smoothstep(w,w-.08,abs(v.y));c*=.85+.3*smoothstep(.06,.0,abs(v.y));add=0.;}   // leaf
   else {float s=n(v*3.+col.a*9.);float hole=smoothstep(.30,.24,d+(s-.5)*.10);float rim=smoothstep(.62,.30,d+(s-.5)*.3);
     a=max(hole*.96,rim*.55);c=mix(vec3(.62,.55,.42)*(.7+s*.6),vec3(.03,.028,.02),hole);add=0.;}                        // bullet hole
   a*=col.a;gl_FragColor=vec4(c*a,a*(1.-add));}`;
@@ -190,14 +202,14 @@ function layout() {
     L.banner = [{ r: [x, y0, bw, hh], s: [132, 48, 757, 312] }, { r: [x, y0 + hh * .97, bw, hh], s: [1112, 48, 757, 312] }];
     L.by = y0 + hh * 1.97 + 6 * dpr;
     // A band of open battlefield stays visible between the title and his ears.
-    const top = L.by + (H - L.by) * .13, s = Math.max((H - top) / LL.h, W * .62 / LL.w);
+    const top = L.by + (H - L.by) * .13, s = Math.max((H - top) / LL.h, W * .62 / BODY);
     L.llama = [W / 2 - (1000 - LL.x) * s, top, LL.w * s, LL.h * s];
   } else {
     // Wide windows: the base picture's own composition, letter for letter.
     const s = Math.min(W / BW, H * 1.28 / 1125), bx = (W - BW * s) / 2;
     L.by = BANNER_H * s;
     L.banner = [{ r: [bx, 0, BW * s, L.by], s: [0, 0, BW, BANNER_H], wide: bx > 1 }];
-    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5, sl = Math.max(s, (H - top) / LL.h);
+    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5 + (theme ? 62 * s : 0), sl = Math.max(s, (H - top) / LL.h);
     L.llama = [W / 2 - (1000 - LL.x) * sl, top, LL.w * sl, LL.h * sl];
   }
   L.plate = [0, L.by - 12 * dpr, W, H - L.by + 12 * dpr];
@@ -251,14 +263,30 @@ export const FX = {
 };
 
 const reset = () => { parts.length = 0; lights.length = 0; holes.length = 0; };
+// ---------------------------------------------------------------- loading
+// There are more paintings than a phone should hold, so only the scene on screen, the one coming
+// and the one after that live in memory; the rest are fetched when their turn is near.
+const busy = {};
+const get = (n) => tex[n] ? Promise.resolve() : (busy[n] ||= loadTex(`img/${n}.webp`).then((t) => { tex[n] = t; delete busy[n]; }, (e) => { delete busy[n]; throw e; }));
+const poseOf = (i) => 'pose-' + (SCENES[i].pose || 'arms');
+const files = (i) => [SCENES[i].id, SCENES[i].id + '-m', poseOf(i)];
+const ready = (i) => files(i).every((n) => tex[n]);
+const load = (i) => Promise.all(files(i).map(get));
+function tidy() {
+  const keep = new Set(['banner', 'heli', theme?.hat[0], ...files(cur), ...files((cur + 1) % SCENES.length), ...files((cur + 2) % SCENES.length), ...(next >= 0 ? files(next) : []), ...(want >= 0 ? files(want) : [])]);
+  for (const n in tex) if (!keep.has(n)) { gl.deleteTexture(tex[n].t); delete tex[n]; }
+}
+let want = -1, theme = null;
 function go(i) {
-  i = (i + SCENES.length) % SCENES.length;
-  if (i === cur || next >= 0 || !tex[SCENES[i].id]) return;
+  i = (i + SCENES.length) % SCENES.length; want = -1;
+  if (i === cur && next < 0 || next >= 0) return;
+  if (!ready(i)) { want = i; load(i).then(() => { if (want === i) go(i); }, () => { if (want === i) want = -1; }); return; }
   next = i; k = 0; SCENES[i].seed = R() * 50; mark(i);
 }
 function mark(i) {
   document.querySelectorAll('#rounds button').forEach((b, j) => { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
   $('name').textContent = SCENES[i].name;
+  const b = $('rounds').children[i], box = $('rounds'); if (b) box.scrollTo({ left: b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2, behavior: started ? 'smooth' : 'auto' });
 }
 
 // ---------------------------------------------------------------- drawing
@@ -273,12 +301,13 @@ function sprite(x, y, sx, sy, rot, c, a, ty) {
     V[o] = x + ax * co - ay * si; V[o + 1] = y + ax * si + ay * co; V[o + 2] = qx; V[o + 3] = qy; V[o + 4] = c[0]; V[o + 5] = c[1]; V[o + 6] = c[2]; V[o + 7] = a; V[o + 8] = ty;
   }
 }
-function flushSprites() {
+function flushSprites(free) {
   if (!nv) return; const p = P.spr; gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferData(gl.ARRAY_BUFFER, V.subarray(0, nv * 9), gl.DYNAMIC_DRAW);
   for (const [n, c, o] of [['p', 2, 0], ['q', 2, 2], ['c', 4, 4], ['k', 1, 8]]) { gl.enableVertexAttribArray(p.a[n]); gl.vertexAttribPointer(p.a[n], c, gl.FLOAT, false, 36, o * 4); }
   gl.uniform2f(p.u.res, W, H);
   // Nothing may be drawn above the banner's lower edge: the battle stays in its frame.
-  gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, Math.max(1, H - L.plate[1])); gl.drawArrays(gl.TRIANGLES, 0, nv); gl.disable(gl.SCISSOR_TEST); nv = 0;
+  if (!free) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, Math.max(1, H - L.plate[1])); }
+  gl.drawArrays(gl.TRIANGLES, 0, nv); gl.disable(gl.SCISSOR_TEST); nv = 0;
 }
 
 function frame(now) {
@@ -288,10 +317,11 @@ function frame(now) {
   time += dt; sceneT += dt;
   const S = SCENES[cur], N = next >= 0 ? SCENES[next] : null;
   look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 4)); look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 4));
-  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); return; } }
-  else if (sceneT > S.secs) go(cur + 1);
+  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); tidy(); load((cur + 1) % SCENES.length).then(() => load((cur + 2) % SCENES.length)).catch(() => {}); return; } }
+  else if (sceneT > S.secs && want < 0) go(cur + 1);
   fitNow = fit(cur, sceneT);
   if (!N || k < .35) S.run(FX, sceneT, dt);
+  if (theme && !N) holidaySky(theme, dt);
 
   // ---- simulate, and gather the sprites
   const un = unit();
@@ -334,7 +364,7 @@ function frame(now) {
   bindTex(u.ta, 0, tex[S.id]); bindTex(u.ma, 1, tex[S.id + '-m']); bindTex(u.tb, 2, tex[B.id]); bindTex(u.mb, 3, tex[B.id + '-m']);
   const fB = N ? fit(next, k * FADE * .5) : fitNow;
   gl.uniform4fv(u.fa, fitNow); gl.uniform4fv(u.fb, fB); gl.uniform1f(u.t, time); gl.uniform1f(u.k, N ? ease(k) : 0); gl.uniform1f(u.seed, B.seed || 0);
-  gl.uniform4fv(u.pa, S.p); gl.uniform4fv(u.pb, B.p); gl.uniform3fv(u.ga, S.grade); gl.uniform3fv(u.gb, B.grade); gl.uniform3fv(u.sa, S.smoke); gl.uniform3fv(u.sb, B.smoke);
+  gl.uniform4fv(u.pa, S.p); gl.uniform4fv(u.pb, B.p); const ht = theme ? theme.tint : [1, 1, 1]; gl.uniform3f(u.ga, S.grade[0] * ht[0], S.grade[1] * ht[1], S.grade[2] * ht[2]); gl.uniform3f(u.gb, B.grade[0] * ht[0], B.grade[1] * ht[1], B.grade[2] * ht[2]); gl.uniform3fv(u.sa, S.smoke); gl.uniform3fv(u.sb, B.smoke);
   // Depth parallax: the pointer, plus a slow drift so it lives without one.
   gl.uniform2f(u.par, (-look.x * .016 + Math.sin(time * .32) * .007), (-look.y * .010 + Math.cos(time * .27) * .003)); gl.uniform2fv(u.shake, sh);
   gl.uniform4fv(u.lt, LT); gl.uniform3fv(u.lc, LC); gl.uniform1f(u.asp, L.asp); gl.uniform1f(u.flash, flash + blind * .9);
@@ -356,7 +386,7 @@ function frame(now) {
     gl.disable(gl.SCISSOR_TEST); flyers.length = 0; V.set(held); nv = hn;
   }
   flushSprites();
-  if (S.over && !N) S.over(sceneT, overlayAt);
+  if (theme) { air(theme, false); flushSprites(); }
 
   // ---- banner
   p = P.banner;
@@ -370,20 +400,59 @@ function frame(now) {
     gl.uniform1f(p.u.t, time + i * 1.2); gl.uniform1f(p.u.flash, blind * .35 + (fl + fr) * .10); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   });
 
-  // ---- llama
-  p = P.llama; const r = [...L.llama]; r[0] += look.x * 5 * dpr; r[1] += look.y * 2 * dpr + 2 * dpr; quad(p, r);
-  bindTex(p.u.tx, 0, tex.llama); bindTex(p.u.ta, 1, tex[S.id]); bindTex(p.u.tb, 2, tex[B.id]);
-  gl.uniform1f(p.u.t, time); gl.uniform1f(p.u.k, N ? k : 0); gl.uniform1f(p.u.fl, Math.min(fl, 1.3)); gl.uniform1f(p.u.fr, Math.min(fr, 1.3)); gl.uniform1f(p.u.flash, blind + flash);
-  gl.uniform2f(p.u.look, look.x, look.y); gl.uniform3fv(p.u.fcl, cl); gl.uniform3fv(p.u.fcr, cr);
-  const e = N ? ease(k) : 0; gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e));
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (theme) holidayBack(theme);
+  // ---- llama: the body of this scene, the body of the next while it burns in, and the hat
+  const r = [...L.llama]; r[0] += look.x * 5 * dpr; r[1] += look.y * 2 * dpr + 2 * dpr;
+  const us = r[2] / LL.w, e = N ? ease(k) : 0, change = N && poseOf(cur) !== poseOf(next);
+  const body = (t, box, cx, keep, glass) => {
+    p = P.llama; quad(p, [r[0] + (box[0] - LL.x) * us, r[1] + (box[1] - LL.y) * us, box[2] * us, box[3] * us]);
+    bindTex(p.u.tx, 0, t); bindTex(p.u.ta, 1, tex[S.id]); bindTex(p.u.tb, 2, tex[B.id]); gl.uniform4f(p.u.box, ...box); gl.uniform3f(p.u.cut, cx, keep, glass);
+    gl.uniform1f(p.u.t, time); gl.uniform1f(p.u.k, N ? k : 0); gl.uniform1f(p.u.fl, Math.min(fl, 1.3)); gl.uniform1f(p.u.fr, Math.min(fr, 1.3)); gl.uniform1f(p.u.flash, blind + flash);
+    gl.uniform2f(p.u.look, look.x, look.y); gl.uniform3fv(p.u.fcl, cl); gl.uniform3fv(p.u.fcr, cr);
+    gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  const full = [LL.x, LL.y, LL.w, LL.h];
+  body(tex[poseOf(cur)], full, change ? e : 0, 0, 1); if (change) body(tex[poseOf(next)], full, e, 1, 1);
+  if (theme && tex[theme.hat[0]]) body(tex[theme.hat[0]], theme.hat.slice(1), 0, 0, 0);
+  if (theme) { air(theme, true); flushSprites(true); }
 
   if (S.clock && next < 0) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
   $('bar').style.transform = `scaleX(${N ? 0 : clamp(sceneT / S.secs, 0, 1)})`;
   if (!started) { started = true; document.documentElement.classList.add('on'); }
 }
-// Scenes can draw DOM-free overlays (the bomb's display) with glow sprites at painting positions.
-const overlayAt = (u, v, s, c, a) => { const [x, y] = toPx(fitNow, u, v), n = unit(); sprite(x, y, s * n, s * n, 0, c, a, 0); flushSprites(); };
+// ---------------------------------------------------------------- holidays
+const KIND = { snow: 7, heart: 9, confetti: 10, bat: 11, clover: 12, leaf: 13 }, rnd = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
+// Everything in the air is a pure function of the clock: flake i falls on its own endless lane.
+function air(h, front) {
+  const [kind, count, fall, sway, size, cols, share] = h.air, ty = KIND[kind], n = Math.round(count * (L.stacked ? .6 : 1)), split = Math.round(n * (1 - share)), y0 = front ? 0 : L.plate[1];
+  for (let i = front ? split : 0; i < (front ? n : split); i++) {
+    const z = front ? 1.5 + rnd(i, 9) * .9 : .45 + rnd(i, 9) * .75, f = rnd(i, 2) + time * fall * z * (.7 + .6 * rnd(i, 3)), y = f - Math.floor(f), hh = H - y0;
+    let x = rnd(i, 1) + Math.sin(time * (.4 + rnd(i, 4) * .7) + i) * .016 * sway + (kind === 'bat' ? time * (.03 + .05 * rnd(i, 6)) * (rnd(i, 7) > .5 ? 1 : -1) : time * .006 * z); x -= Math.floor(x);
+    const px = (x * 1.08 - .04) * W, py = y0 + (y * 1.08 - .04) * hh, s = size * dpr * z * (L.stacked ? .8 : 1), c = cols[i % cols.length], turn = time * (rnd(i, 5) - .5) * 5 + i;
+    const edge = Math.min(1, y * 9, (1 - y) * 9), a = (front ? .72 : .9) * edge;
+    if (ty === 10 || ty === 13) sprite(px, py, s, s * (ty === 13 ? .8 : .55) * (.25 + .75 * Math.abs(Math.cos(turn * 1.3))), turn, c, a, ty);
+    else if (ty === 11) sprite(px, py + Math.sin(time * 2 + i) * s, s, s * (.45 + .55 * Math.abs(Math.sin(time * 9 + i))), 0, c, a, ty);
+    else sprite(px, py, s, s, ty === 7 ? 0 : Math.sin(time * 1.2 + i) * .4, c, a, ty);
+  }
+}
+// A string of lights hangs along the banner's lower edge.
+function holidayBack(h) {
+  const step = (L.stacked ? 40 : 52) * dpr, n = Math.ceil(W / step) + 1, off = (W - (n - 1) * step) / 2, y0 = L.by - 9 * dpr;
+  const at = (i) => [off + i * step, y0 + (i % 4 === 0 ? -5 : i % 4 === 2 ? 9 : 5) * dpr + Math.sin(time * .9 + i * .7) * 1.4 * dpr];
+  for (let i = 0; i < n - 1; i++) { const [a, b] = at(i), [c, d] = at(i + 1); sprite((a + c) / 2, (b + d) / 2, Math.hypot(c - a, d - b) / 2, 1.3 * dpr, Math.atan2(d - b, c - a), [.10, .13, .08], 1, 5); }
+  for (let i = 0; i < n; i++) { const [x, y] = at(i), c = h.bulbs[i % h.bulbs.length], tw = .72 + .28 * Math.sin(time * (1.1 + rnd(i, 1)) + i * 2.1), s = 21 * dpr; sprite(x, y + 7 * dpr, s, s, Math.sin(time * .9 + i) * .08, [c[0] * tw, c[1] * tw, c[2] * tw], 1, 8); }
+  flushSprites(true);
+}
+let skyT = 1;
+function holidaySky(h, dt) {                          // fireworks behind the battle
+  if (!h.sky) return; skyT -= dt; if (skyT > 0) return; skyT = h.sky.every * (.6 + R());
+  const u = fitNow[0] + (R() < .5 ? .06 + R() * .24 : .70 + R() * .24) * fitNow[2], v = fitNow[1] + (.10 + R() * .30) * fitNow[3], c = h.sky.colours[R() * h.sky.colours.length | 0], z = .7 + R() * .6;
+  light(u, v, .22 * z, .55, c, .5); add({ ty: 0, u, v, s: 40 * z, c, a: .8, life: .3, grow: 60 });
+  for (let i = 0; i < 34; i++) { const a = i / 34 * 6.283 + R() * .1, q = (.10 + R() * .05) * z * (i % 2 ? 1 : .6); add({ ty: 0, u, v, s: 3.2, c, a: 1, life: 1.1 + R() * .7, vx: Math.cos(a) * q, vy: Math.sin(a) * q * 1.78, g: .06, drag: 1.4 }); }
+}
+async function dress(h) {
+  if (h) await get(h.hat[0]); theme = h; layout(); $('party').textContent = h ? h.name : 'No holiday'; tidy();
+}
 
 // ---------------------------------------------------------------- input
 addEventListener('pointermove', (e) => { look.tx = e.clientX / innerWidth * 2 - 1; look.ty = e.clientY / innerHeight * 2 - 1; });
@@ -405,17 +474,18 @@ $('pause').addEventListener('click', () => setPaused(!paused));
 async function start() {
   P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), spr: program(SPR_VS, SPR_FS), fly: program(FLY_VS, FLY_FS) };
   qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); sb = gl.createBuffer();
-  const q = new URLSearchParams(location.search); cur = Math.max(0, SCENES.findIndex((s) => s.id === q.get('scene')));
-  const get = async (n) => { tex[n] = await loadTex(`img/${n}.webp`); };
-  const scene = async (s) => { await get(s.id + '-m'); await get(s.id); };
-  await Promise.all([get('banner'), get('llama'), get('heli'), scene(SCENES[cur])]);
+  const q = new URLSearchParams(location.search), hq = q.get('holiday');
+  const h = hq ? HOLIDAYS.find((x) => x.id === hq) || null : today();
+  cur = SCENES.findIndex((s) => s.id === (q.get('scene') || h?.first)); if (cur < 0) cur = 0;
+  await Promise.all([get('banner'), get('heli'), load(cur)]);
   SCENES.forEach((s, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
   });
-  mark(cur); layout(); new ResizeObserver(layout).observe(cv);
-  sceneT = +q.get('t') || 0; last = performance.now(); requestAnimationFrame(frame);
-  // The other paintings load one after another once the first is on screen.
-  for (let i = 1; i < SCENES.length; i++) await scene(SCENES[(cur + i) % SCENES.length]);
+  await dress(h).catch(() => dress(null));
+  layout(); new ResizeObserver(layout).observe(cv);
+  $('party').addEventListener('click', () => { const i = theme ? HOLIDAYS.indexOf(theme) + 1 : 0; dress(HOLIDAYS[i] || null).catch(() => {}); });
+  sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); requestAnimationFrame(frame);
+  await load((cur + 1) % SCENES.length); await load((cur + 2) % SCENES.length);
 }
 // Lost context (sleep, driver reset): the simplest correct recovery is a fresh page.
 cv.addEventListener('webglcontextlost', () => location.reload());

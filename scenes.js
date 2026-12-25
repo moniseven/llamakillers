@@ -49,4 +49,17 @@ export const SCENES = [
     cue: cues([[4.4, (fx) => { fx.puff(.47, .62, 30, [.5, .48, .44], .5, 2, 0, -.02); fx.bang(.47, .60); }]]),
     run(fx, t, dt) { this.cue.run(t, fx); if (t > .9 && (t < 4.3 || t > 6.2)) { this.ct(fx, dt); this.tt(fx, dt); }
       if (R() < dt * 2.4) fx.puff(.45 + R() * .2, .66, 34, [.50, .47, .43], .24, 5, (R() - .5) * .02, -.03, 22); embers(fx, dt, 4, .3, .8, .4, .8); } }),
+
+  scene({ id: 'jets', name: 'Gunship run', secs: 12, fy: .53, haze: [1.3, .82, .68], pan: [.26, .78], p: [.55, .5, 0, 0], grade: [1.04, 1.02, 1.0], smoke: [.52, .33, .25], on: [1.0, .86, .78],
+    // Three gunships cross the valley at different depths and speeds, noses down, bobbing.
+    fly(t) { return [
+      { u: -.16 + t * .088, v: .27 + Math.sin(t * 1.3) * .012, w: 190, a: .09 + Math.sin(t * 1.1) * .02, haze: .10 },
+      { u: -.42 + t * .092, v: .40 + Math.sin(t * 1.5 + 2) * .010, w: 118, a: .08 + Math.sin(t * 1.4) * .02, haze: .34 },
+      { u: 1.22 - t * .105, v: .34 + Math.sin(t * 1.2 + 4) * .012, w: 150, a: -.09 + Math.sin(t * 1.2 + 1) * .02, haze: .20, flip: true }]; },
+    cue: cues([[1.8, (fx) => fx.shell(.7415, .727, -2.92)], [4.9, (fx) => fx.shell(.7415, .727, -2.92)], [8.1, (fx) => fx.shell(.7415, .727, -2.92)],
+      [2.6, (fx) => fx.boom(.13, .68, .8, true)], [6.2, (fx) => fx.boom(.30, .72, 1.0)], [9.2, (fx) => fx.boom(.62, .70, .9)]]),
+    flak: 1, gun: 0,
+    run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 8, .05, .95, .7, .95);
+      this.flak -= dt; if (this.flak < 0) { this.flak = .5 + R() * .9; const u = .08 + R() * .84, v = .16 + R() * .26; fx.light(u, v, .10, .7, [1, .6, .3], .16); fx.glow(u, v, 24, [1, .7, .35], .9, .16); for (let i = 0; i < 4; i++) fx.puff(u + (R() - .5) * .02, v + (R() - .5) * .025, 13 + R() * 9, [.22, .13, .11], .6, 2.6, .006, -.006, 8); }
+      this.gun -= dt; if (this.gun < 0) { const f = this.fly(t)[t % 4 < 2 ? 0 : 2], m = f.flip ? -1 : 1; this.gun = t % 2 < .8 ? .14 : .4; if (f.u > .02 && f.u < .98) fx.shot(f.u + m * .045, f.v + .035, f.flip ? P - .55 : .55, 1.0, .5); } } }),
 ];

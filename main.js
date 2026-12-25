@@ -127,6 +127,11 @@ void main(){
   r+=c.rgb*flash*.8;
   float a=c.a;gl_FragColor=vec4(r*a,a);}`;
 
+// A flying cut-out (the helicopters): tilt and mirror in the vertex stage, haze by distance.
+const FLY_VS = `attribute vec2 p;uniform vec4 rect;uniform vec2 res,rs;varying vec2 uv;void main(){uv=vec2(rs.y>0.?1.-p.x:p.x,p.y);vec2 q=(p-.5)*rect.zw;float a=rs.x;
+q=vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a))+rect.xy;gl_Position=vec4(q/res*vec2(2,-2)+vec2(-1,1),0,1);}`;
+const FLY_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx;uniform vec4 haze;uniform float a;void main(){vec4 c=texture2D(tx,uv);c.rgb=mix(c.rgb,haze.rgb,haze.a);c.a*=a;gl_FragColor=vec4(c.rgb*c.a,c.a);}`;
+
 const SPR_VS = `attribute vec2 p,q;attribute vec4 c;attribute float k;uniform vec2 res;varying vec2 v;varying vec4 col;varying float ty;
 void main(){v=q;col=c;ty=k;gl_Position=vec4(p/res*vec2(2,-2)+vec2(-1,1),0,1);}`;
 const SPR_FS = `precision highp float;varying vec2 v;varying vec4 col;varying float ty;
@@ -257,7 +262,7 @@ function mark(i) {
 }
 
 // ---------------------------------------------------------------- drawing
-let P = {}, qb, sb;
+let P = {}, qb, sb; const flyers = [];
 const quad = (p, r) => { gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.enableVertexAttribArray(p.a.p); gl.vertexAttribPointer(p.a.p, 2, gl.FLOAT, false, 0, 0); gl.uniform4fv(p.u.rect, r); gl.uniform2f(p.u.res, W, H); };
 const LT = new Float32Array(24), LC = new Float32Array(18);
 
@@ -300,8 +305,10 @@ function frame(now) {
     if ((p.ty === 2) !== !!smoke) continue;
     const f = p.t / p.life, [x, y] = toPx(fitNow, p.u, p.v);
     const a = p.a * (p.fade === 0 ? 1 : 1 - f * f) * (p.fadeIn ? Math.min(1, f / p.fadeIn) : 1) * (N ? 1 - ease(clamp(k * 2, 0, 1)) : 1);
-    sprite(x, y, p.s * un, (p.sy ?? p.s) * un, p.rot, p.c, a, p.ty);
+    const c = p.ty === 2 && S.haze ? [p.c[0] * S.haze[0], p.c[1] * S.haze[1], p.c[2] * S.haze[2]] : p.c;   // smoke takes the sky's colour
+    sprite(x, y, p.s * un, (p.sy ?? p.s) * un, p.rot, c, a, p.ty);
   }
+  if (S.fly) for (const f of S.fly(sceneT)) flyers.push(f);
   if (S.rotors && k < .3) for (const [ru, rv, rx, ry, n, w] of S.rotors) {
     // Spinning blades seen edge-on: each one is a line from the hub round a flat ellipse, drawn
     // three times a little apart for motion blur.
@@ -333,7 +340,22 @@ function frame(now) {
   gl.uniform4fv(u.lt, LT); gl.uniform3fv(u.lc, LC); gl.uniform1f(u.asp, L.asp); gl.uniform1f(u.flash, flash + blind * .9);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); flushSprites();
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  if (flyers.length && tex.heli) {
+    const held = V.slice(0, nv * 9), hn = nv; nv = 0;            // rotors go on top of their own body, under everything else
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, Math.max(1, H - L.plate[1]));
+    for (const f of flyers) {
+      const [x, y] = toPx(fitNow, f.u, f.v), w = f.w * un, h = w * tex.heli.h / tex.heli.w, fade = N ? 1 - ease(clamp(k * 2.5, 0, 1)) : 1, m = f.flip ? -1 : 1;
+      p = P.fly; quad(p, [x, y, w, h]); bindTex(p.u.tx, 0, tex.heli); gl.uniform2f(p.u.rs, f.a, f.flip ? 1 : -1); gl.uniform4f(p.u.haze, .55, .24, .18, f.haze); gl.uniform1f(p.u.a, fade); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // The hub sits a seventh of the length ahead of the middle, on the roof.
+      const hx = m * .143 * w, hy = -.40 * h, cx = x + hx * Math.cos(f.a) - hy * Math.sin(f.a), cy = y + hx * Math.sin(f.a) + hy * Math.cos(f.a), X = w * .74, Y = w * .065;
+      sprite(cx, cy, X, Y, f.a, [.12, .09, .08], .22 * fade, 6);
+      for (let b = 0; b < 4; b++) for (let g = 0; g < 2; g++) { const a = time * 23 + f.u * 9 + b * 1.5708 - g * .12, ex = Math.cos(a) * X, ey = Math.sin(a) * Y, rx = ex * Math.cos(f.a) - ey * Math.sin(f.a), ry = ex * Math.sin(f.a) + ey * Math.cos(f.a); sprite(cx + rx / 2, cy + ry / 2, Math.hypot(rx, ry) / 2, Math.max(1, w * .011), Math.atan2(ry, rx), [.10, .08, .07], (.55 - g * .22) * fade, 5); }
+      flushSprites(); gl.enable(gl.SCISSOR_TEST);
+    }
+    gl.disable(gl.SCISSOR_TEST); flyers.length = 0; V.set(held); nv = hn;
+  }
+  flushSprites();
   if (S.over && !N) S.over(sceneT, overlayAt);
 
   // ---- banner
@@ -356,7 +378,7 @@ function frame(now) {
   const e = N ? ease(k) : 0; gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-  if (S.clock && !N) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
+  if (S.clock && next < 0) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
   $('bar').style.transform = `scaleX(${N ? 0 : clamp(sceneT / S.secs, 0, 1)})`;
   if (!started) { started = true; document.documentElement.classList.add('on'); }
 }
@@ -381,12 +403,12 @@ $('pause').addEventListener('click', () => setPaused(!paused));
 
 // ---------------------------------------------------------------- start
 async function start() {
-  P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), spr: program(SPR_VS, SPR_FS) };
+  P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), spr: program(SPR_VS, SPR_FS), fly: program(FLY_VS, FLY_FS) };
   qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); sb = gl.createBuffer();
   const q = new URLSearchParams(location.search); cur = Math.max(0, SCENES.findIndex((s) => s.id === q.get('scene')));
   const get = async (n) => { tex[n] = await loadTex(`img/${n}.webp`); };
   const scene = async (s) => { await get(s.id + '-m'); await get(s.id); };
-  await Promise.all([get('banner'), get('llama'), scene(SCENES[cur])]);
+  await Promise.all([get('banner'), get('llama'), get('heli'), scene(SCENES[cur])]);
   SCENES.forEach((s, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
   });

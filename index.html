@@ -1,4 +1,55 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Llama Killers</title>
-<style>html,body{margin:0;height:100%;background:#2b2f22}img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}</style>
-<h1 style="position:absolute;clip-path:inset(50%)">Llama Killers</h1><img src="img/poster.webp" alt="A muscular llama in a green beret, aviators and camouflage gear stands with arms crossed in a desert army camp">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Llama Killers</title>
+<meta name="description" content="Llama Killers. One llama, one beret, many battlefields.">
+<meta name="theme-color" content="#2f3325">
+<meta property="og:title" content="Llama Killers">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.llamakillers.com/">
+<meta property="og:image" content="https://www.llamakillers.com/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="preload" as="image" href="img/poster.webp" media="(min-aspect-ratio: 28/25)">
+<style>
+  :root { --olive: #2f3325; --brass: #d8b66a; --bone: #efe4c6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--olive); color: var(--bone); }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The poster is your original picture: it shows first, and stays if the page cannot animate. */
+  #poster { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transition: opacity .6s; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s; cursor: url("img/aim.svg") 16 16, crosshair; touch-action: manipulation; }
+  .on #stage { opacity: 1; } .on #poster { opacity: 0; }
+  /* Controls: the scenes are a row of cartridges, the live one is brass. */
+  #hud { position: fixed; left: max(20px, env(safe-area-inset-left)); right: max(20px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: none; align-items: flex-end; justify-content: space-between; pointer-events: none; font: 700 17px/1 "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", Impact, sans-serif; }
+  .on #hud { display: flex; }
+  #hud > div { pointer-events: auto; }
+  #hud .plate { background: rgb(33 36 26 / .82); border-radius: 4px; padding: 10px 12px 6px; }
+  #name { font-size: 20px; margin-bottom: 4px; }
+  #track { height: 2px; background: rgb(239 228 198 / .22); overflow: hidden; } #bar { height: 100%; background: var(--brass); transform-origin: 0 50%; transform: scaleX(0); }
+  #rounds { display: flex; margin: 2px -8px 0; }
+  button { appearance: none; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; width: 32px; height: 44px; display: grid; place-items: center; }
+  #rounds button::before { content: ""; width: 9px; height: 30px; border-radius: 5px 5px 1px 1px / 13px 13px 1px 1px; background: linear-gradient(#8d8a78 0 34%, #5d5f4b 34% 88%, #45472f 88%); transition: transform .25s cubic-bezier(.2, .8, .3, 1); }
+  #rounds button:hover::before { transform: translateY(-3px); }
+  #rounds button[aria-current="true"]::before { transform: translateY(-5px); background: linear-gradient(#e0a56e 0 34%, #e2bf6f 34% 88%, #a87f36 88%); }
+  #pause { width: 44px; } #pause svg { width: 18px; height: 18px; fill: currentColor; } #pause .play { display: none; }
+  #pause[aria-pressed="true"] .play { display: block; } #pause[aria-pressed="true"] .stop { display: none; }
+  button:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; border-radius: 4px; }
+  #hud .plate.p { padding: 0; }
+  @media (max-aspect-ratio: 28/25) { #poster { object-fit: contain; object-position: 50% 30%; } #hud .plate { background: rgb(33 36 26 / .88); } }
+</style>
+</head>
+<body>
+<h1>Llama Killers</h1>
+<img id="poster" src="img/poster.webp" alt="A muscular llama in a green beret, aviators and camouflage gear stands with his arms crossed in a desert army camp, under the title Llama Killers.">
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="hud">
+  <div class="plate"><div id="name"></div><div id="track"><div id="bar"></div></div><nav id="rounds" aria-label="Battle scenes"></nav></div>
+  <div class="plate p"><button id="pause" type="button" aria-pressed="false" aria-label="Pause animation"><svg class="stop" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg><svg class="play" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 1.5v15L16 9z"/></svg></button></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
 </html>

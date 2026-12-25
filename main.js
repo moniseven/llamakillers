@@ -1,0 +1,382 @@
+// main.js: the Llama Killers stage.
+//
+// One WebGL canvas, four layers, back to front:
+//   plate    the battle scene (a painting plus a near/far mask), moving in depth
+//   sprites  tracers, muzzle flashes, explosions, embers, rain, smoke puffs
+//   banner   the painted title
+//   llama    him: breathing, turning his head, lit by the battle, with the scene in his aviators
+//
+// Why everything is in one canvas and not a stack of <img> tags: the point of the picture is
+// that he belongs to the scene. A cannon on the left has to light his left arm, and that needs
+// all layers to know about the same lights.
+//
+// If WebGL is missing, or the visitor prefers reduced motion, the poster image underneath stays.
+import { SCENES } from './scenes.js';
+
+const cv = document.getElementById('stage'), $ = (id) => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const gl = cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+const BW = 2000, BANNER_H = 384;                     // the base picture's own units
+const LL = { x: 676, y: 30, w: 628, h: 1095 };       // the llama's box in those units
+
+// ---------------------------------------------------------------- shaders
+const NOISE = `
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return n(p)*.5+n(p*2.03+7.1)*.27+n(p*4.1+3.7)*.15+n(p*8.2+1.3)*.08;}`;
+const QUAD_VS = `attribute vec2 p;uniform vec4 rect;uniform vec2 res;varying vec2 uv;
+void main(){uv=p;vec2 q=rect.xy+p*rect.zw;gl_Position=vec4(q/res*vec2(2,-2)+vec2(-1,1),0,1);}`;
+
+const PLATE_FS = `precision highp float;varying vec2 uv;
+uniform sampler2D ta,ma,tb,mb;uniform vec4 fa,fb;uniform float t,k,flash,seed;uniform vec2 par,shake;
+uniform vec4 pa,pb;            // smoke, fire, rain, beam
+uniform vec3 ga,gb,sa,sb;      // colour grade, smoke colour
+uniform vec4 lt[6];uniform vec3 lc[6];uniform float asp;
+${NOISE}
+vec3 scene(sampler2D tx,sampler2D mk,vec4 f,vec4 p,vec3 grade,vec3 sm,vec2 u){
+  vec2 q=f.xy+u*f.zw;
+  // Two looks at the mask: the first says roughly how near this point is, the second corrects it.
+  float d=texture2D(mk,q).r;d=texture2D(mk,q+par*(d-.35)).r;
+  vec2 o=q+par*(d-.35)+shake;
+  // Heat haze low over the ground, far things only.
+  o.x+=sin(o.y*140.+t*5.)*.0007*p.y*(1.-d)*smoothstep(.35,.7,u.y);
+  vec3 c=texture2D(tx,o).rgb;
+  // Painted fire flickers: warm bright pixels breathe with a drifting noise.
+  float warm=smoothstep(.12,.42,c.r-c.b)*smoothstep(.45,.9,c.r);
+  c*=1.+warm*p.y*(n(vec2(o.x*9.,o.y*9.+t*2.6))-.42)*1.1;
+  // Smoke drifts between the far layer and the near one, so it passes behind tanks and people.
+  vec2 w=vec2(q.x*2.6*1.7,q.y*2.6);
+  float s=fbm(w+vec2(-t*.055,t*.03)+fbm(w*1.4+t*.05)*.8);
+  s=smoothstep(.42,.86,s)*p.x*(1.-d*.92)*smoothstep(.02,.5,u.y);
+  c=mix(c,sm*(.72+.5*fbm(w*2.+t*.04)),s);
+  // A searchlight sweeping across the far layer.
+  if(p.w>0.){vec2 b=u-vec2(.21,.24);float a=atan(b.y,b.x*asp)-(.33+.26*sin(t*.55));
+    c+=vec3(1.,.88,.6)*p.w*exp(-a*a*150.)*step(0.,b.x)*exp(-length(b)*1.5)*(1.-d*.6);}
+  // Rain: two depths of slanted streaks.
+  if(p.z>0.){for(int i=0;i<2;i++){float z=float(i);vec2 r=vec2(u.x*asp*(34.+z*26.)+u.y*3.,u.y*(1.9+z*.8)+t*(3.1-z*.7));
+    float id=floor(r.x);float l=fract(r.y+h(vec2(id,z))*9.);c+=vec3(.55,.68,.7)*p.z*(.22-z*.08)*smoothstep(.10,.0,abs(fract(r.x)-.5))*smoothstep(.0,.16,l)*smoothstep(.22,.16,l);}}
+  return c*grade;
+}
+void main(){
+  vec3 c=scene(ta,ma,fa,pa,ga,sa,uv);
+  if(k>0.){
+    // The next scene burns through the old one: a noise front with a glowing edge.
+    float e=fbm(vec2(uv.x*asp,uv.y)*3.2+seed)*.75+.25*(1.-uv.y);
+    float x=k*1.25-.1;float m=smoothstep(x-.025,x+.025,e);
+    c=mix(scene(tb,mb,fb,pb,gb,sb,uv),c,m);
+    c+=vec3(1.6,.62,.14)*exp(-pow((e-x)*34.,2.))*step(.02,k)*step(k,.98);
+  }
+  vec2 a=vec2(uv.x*asp,uv.y);
+  for(int i=0;i<6;i++){vec2 v=a-vec2(lt[i].x*asp,lt[i].y);c+=(c*1.7+.10)*lc[i]*lt[i].w*exp(-dot(v,v)/(lt[i].z*lt[i].z));}
+  c+=flash;
+  c*=1.-.30*pow(length((uv-.5)*vec2(1.,.9))*1.25,3.);
+  c+=(h(gl_FragCoord.xy+fract(t)*91.)-.5)*.022;
+  gl_FragColor=vec4(c,1);}`;
+
+const BANNER_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx;uniform vec4 src;uniform vec2 px;uniform float t,edge,flash,feather;
+${NOISE}
+void main(){
+  vec4 c=vec4(texture2D(tx,src.xy+uv*src.zw).rgb,1);
+  // A slow glint travels over the metal letters: bright pixels only.
+  float lum=dot(c.rgb,vec3(.3,.6,.1));
+  float g=fract(t*.075)*2.4-.7;float s=exp(-pow((uv.x+uv.y*.16-g)*11.,2.));
+  c.rgb+=c.rgb*smoothstep(.34,.6,lum)*s*.75;
+  c.rgb*=1.+flash*1.1;
+  if(feather>0.){vec2 f=smoothstep(vec2(0.),vec2(feather,.10),uv)*smoothstep(vec2(0.),vec2(feather,.10),1.-uv);c.a=f.x*f.y;}
+  // The torn paper edge along the bottom.
+  if(edge>0.){float y=(1.-uv.y)*px.y;float r=2.+7.*fbm(vec2(uv.x*px.x*.021,3.))+3.*n(vec2(uv.x*px.x*.35,1.));
+    float a=smoothstep(r-1.,r+.6,y);float paper=smoothstep(r+4.,r+1.,y)*step(.44,fbm(vec2(uv.x*px.x*.03,9.)));
+    c.rgb=mix(c.rgb,vec3(.80,.74,.60),paper);c.a*=a;}
+  gl_FragColor=vec4(c.rgb*c.a,c.a);}`;
+
+const LLAMA_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx,ta,tb;uniform vec4 fa,fb;uniform float t,k,fl,fr,flash;uniform vec2 look;uniform vec3 tint,fcl,fcr;
+void main(){
+  // Work in the base picture's own units, so every number below can be read off the drawing.
+  vec2 q=vec2(${LL.x}.,${LL.y}.)+uv*vec2(${LL.w}.,${LL.h}.);
+  // Breathing: the chest swells outward and everything above it rises a little.
+  float br=sin(t*1.45);
+  float ch=exp(-pow((q.y-560.)/170.,2.));q.x-=(q.x-1000.)*.0075*br*ch;
+  q.y+=2.3*br*smoothstep(760.,480.,q.y);
+  // The head follows the pointer: a turn about the base of the neck that fades out below it.
+  float hw=smoothstep(440.,300.,q.y);
+  float an=(look.x*.045+sin(t*.6)*.008)*hw;vec2 pv=vec2(1000.,430.);vec2 v=q-pv;
+  q=pv+vec2(v.x*cos(an)-v.y*sin(an),v.x*sin(an)+v.y*cos(an));
+  q-=vec2(look.x*5.,look.y*4.)*hw;
+  // An ear twitches now and then.
+  float tw=smoothstep(.93,1.,sin(t*.83))*sin(t*31.);float ew=smoothstep(150.,60.,q.y);q.x+=ew*tw*5.*step(1000.,q.x);
+  // Dog tags swing on their chain.
+  vec2 g=q-vec2(990.,460.);float gw=smoothstep(46.,20.,abs(g.x))*smoothstep(30.,70.,g.y)*smoothstep(118.,98.,g.y);
+  q.x+=gw*g.y*.045*sin(t*1.45+1.);
+  vec2 s=(q-vec2(${LL.x}.,${LL.y}.))/vec2(${LL.w}.,${LL.h}.);
+  vec4 c=texture2D(tx,s);if(s.x<0.||s.x>1.||s.y<0.||s.y>1.)c=vec4(0);
+  if(c.a<.004)discard;
+  vec3 r=c.rgb;
+  // Aviators: inside each lens ellipse the dark glass mirrors the battle in front of him.
+  float lens=0.;vec2 e=vec2(0);
+  vec2 l1=(q-vec2(953.,236.))/vec2(37.,31.),l2=(q-vec2(1047.,236.))/vec2(37.,31.);
+  float d1=dot(l1,l1),d2=dot(l2,l2);
+  if(d1<1.){lens=smoothstep(1.,.72,d1);e=l1;}else if(d2<1.){lens=smoothstep(1.,.72,d2);e=l2;}
+  float lum=dot(r,vec3(.3,.6,.1));
+  if(lens>0.){vec2 m=vec2(.5-e.x*(.33+.10*dot(e,e)),.52+e.y*(.36+.1*dot(e,e)));m.x+=look.x*.1;
+    vec3 a=mix(texture2D(ta,m).rgb,texture2D(tb,m).rgb,smoothstep(.3,.7,k));
+    r+=a*vec3(.92,.80,.62)*.62*lens*smoothstep(.42,.12,lum);}
+  r*=tint;
+  // Battle light from either side, strongest on the edge that faces it.
+  float x=(q.x-1000.)/300.;
+  r+=(c.rgb*1.25+.03)*(fcl*fl*smoothstep(.35,-1.,x)+fcr*fr*smoothstep(-.35,1.,x));
+  r+=c.rgb*flash*.8;
+  float a=c.a;gl_FragColor=vec4(r*a,a);}`;
+
+const SPR_VS = `attribute vec2 p,q;attribute vec4 c;attribute float k;uniform vec2 res;varying vec2 v;varying vec4 col;varying float ty;
+void main(){v=q;col=c;ty=k;gl_Position=vec4(p/res*vec2(2,-2)+vec2(-1,1),0,1);}`;
+const SPR_FS = `precision highp float;varying vec2 v;varying vec4 col;varying float ty;
+${NOISE}
+void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
+  if(ty<.5){a=exp(-d*d*4.5)*smoothstep(1.,.7,d);}                                      // glow
+  else if(ty<1.5){a=exp(-v.y*v.y*9.)*smoothstep(-1.,.75,v.x)*smoothstep(1.,.86,v.x);c+=vec3(.7,.6,.4)*exp(-v.y*v.y*40.)*step(0.,v.x);} // tracer
+  else if(ty<2.5){float s=fbm(v*1.7+col.a*37.+c.r*50.);a=smoothstep(1.,.2,d+(s-.5)*1.1);c*=.75+.6*s-.18*v.y;add=0.;}   // smoke
+  else if(ty<3.5){float g=atan(v.y,v.x);float s=.34+.66*pow(abs(cos(g*2.5+c.b*9.)),5.);a=smoothstep(s,s*.15,d);c=mix(c,vec3(1.,.95,.75),smoothstep(.45,.0,d));} // muzzle
+  else {float s=n(v*3.+col.a*9.);float hole=smoothstep(.30,.24,d+(s-.5)*.10);float rim=smoothstep(.62,.30,d+(s-.5)*.3);
+    a=max(hole*.96,rim*.55);c=mix(vec3(.62,.55,.42)*(.7+s*.6),vec3(.03,.028,.02),hole);add=0.;}                        // bullet hole
+  a*=col.a;gl_FragColor=vec4(c*a,a*(1.-add));}`;
+
+// ---------------------------------------------------------------- plumbing
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o));
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); p.u = {}; p.a = {};
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; p.u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); }
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(p, i).name; p.a[n] = gl.getAttribLocation(p, n); }
+  return p;
+}
+const loadTex = async (src) => {
+  const im = new Image(); im.src = src; await im.decode();
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return { t, w: im.naturalWidth, h: im.naturalHeight };
+};
+const bindTex = (u, unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex.t); gl.uniform1i(u, unit); };
+const R = Math.random, clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ease = (x) => x * x * (3 - 2 * x);
+
+// ---------------------------------------------------------------- state
+let W = 1, H = 1, dpr = 1, L = {};
+let cur = 0, next = -1, k = 0, sceneT = 0, time = 0, last = 0, paused = false, started = false;
+const FADE = 1.5, look = { x: 0, y: 0, tx: 0, ty: 0 };
+const tex = {}, lights = [], parts = [], holes = [];
+let shake = 0, flash = 0, blind = 0;
+const MAX = 900, V = new Float32Array(MAX * 6 * 9); let nv = 0;
+
+function layout() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  let w = cv.clientWidth, h = cv.clientHeight; const cap = Math.min(1, 2560 / (w * dpr)); dpr *= cap;
+  W = cv.width = Math.round(w * dpr); H = cv.height = Math.round(h * dpr);
+  const stacked = W / H < 1.12; L = { stacked };
+  if (stacked) {
+    // Phones and tall windows: the two words stack, he stands under them.
+    const bw = Math.min(W * .96, H * .62), hh = bw * 312 / 757, x = (W - bw) / 2, y0 = Math.max(6 * dpr, W * .012);
+    L.banner = [{ r: [x, y0, bw, hh], s: [132, 48, 757, 312] }, { r: [x, y0 + hh * .97, bw, hh], s: [1112, 48, 757, 312] }];
+    L.by = y0 + hh * 1.97 + 6 * dpr;
+    // A band of open battlefield stays visible between the title and his ears.
+    const top = L.by + (H - L.by) * .13, s = Math.max((H - top) / LL.h, W * .62 / LL.w);
+    L.llama = [W / 2 - (1000 - LL.x) * s, top, LL.w * s, LL.h * s];
+  } else {
+    // Wide windows: the base picture's own composition, letter for letter.
+    const s = Math.min(W / BW, H * 1.28 / 1125), bx = (W - BW * s) / 2;
+    L.by = BANNER_H * s;
+    L.banner = [{ r: [bx, 0, BW * s, L.by], s: [0, 0, BW, BANNER_H], wide: bx > 1 }];
+    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5, sl = Math.max(s, (H - top) / LL.h);
+    L.llama = [W / 2 - (1000 - LL.x) * sl, top, LL.w * sl, LL.h * sl];
+  }
+  L.plate = [0, L.by - 12 * dpr, W, H - L.by + 12 * dpr];
+  L.asp = L.plate[2] / L.plate[3];
+}
+// Which part of a painting is on screen: cover-fit, a slow push in, and on narrow screens a pan
+// from one side of the action to the other (he hides the middle anyway).
+function fit(i, tt) {
+  const S = SCENES[i], tx = tex[S.id], ar = tx.w / tx.h, z = 1.07 + .05 * tt / S.secs;
+  let w = 1, h = 1; if (L.asp > ar) h = ar / L.asp; else w = L.asp / ar;
+  w /= z; h /= z;
+  const pan = w > .8 ? .5 : mix(S.pan[0], S.pan[1], ease(clamp(tt / S.secs, 0, 1)));
+  return [clamp(pan - w / 2, .012, .988 - w), clamp((S.fy ?? .5) - h / 2, .012, .988 - h), w, h];
+}
+const toPx = (f, u, v) => [L.plate[0] + (u - f[0]) / f[2] * L.plate[2], L.plate[1] + (v - f[1]) / f[3] * L.plate[3]];
+const unit = () => L.plate[2] / 1000 / fitNow[2] * .92;   // one thousandth of a painting's width, in pixels
+let fitNow = [0, 0, 1, 1];
+
+// ---------------------------------------------------------------- things that happen
+// Lights: u,v in the painting, radius, strength, colour, lifetime.
+const light = (u, v, r, p, c, life) => lights.push({ u, v, r, p, c, life, t: 0 });
+const add = (o) => { if (parts.length < 620) parts.push({ t: 0, vx: 0, vy: 0, g: 0, grow: 0, rot: 0, vr: 0, drag: 0, ...o }); };
+const WARM = [1, .62, .25];
+export const FX = {
+  shot(u, v, a, len = 1.4, size = 1) {               // muzzle flash and a tracer
+    light(u, v, .30 * size, .8, WARM, .07);
+    add({ ty: 3, u, v, s: 26 * size, c: [1, .72, .3 + R() * .2], a: 1, life: .06, rot: a, fade: 0 });
+    add({ ty: 1, u, v, s: 62 * size, sy: 2.6 * size, c: [1, .70, .30], a: .95, life: len / 2.6, vx: Math.cos(a) * 2.6, vy: Math.sin(a) * 2.6 * 1.78, rot: a, fade: .3 });
+    add({ ty: 2, u, v, s: 12 * size, c: [.55, .52, .46], a: .28, life: .8, grow: 26, vy: -.02, vx: Math.cos(a) * .03 });
+  },
+  boom(u, v, size = 1, soft = false) {                // an explosion
+    light(u, v, .62 * size, 1.5, WARM, .55); shake = Math.max(shake, .9 * size); if (!soft) flash = Math.max(flash, .10 * size);
+    add({ ty: 0, u, v, s: 170 * size, c: [1, .66, .28], a: 1, life: .5, grow: 90 });
+    for (let i = 0; i < 7; i++) add({ ty: 0, u: u + (R() - .5) * .03 * size, v: v - R() * .03 * size, s: (34 + R() * 30) * size, c: [1, .42 + R() * .25, .10], a: .9, life: .35 + R() * .5, vy: -.10 * R(), vx: (R() - .5) * .10, grow: 50 });
+    for (let i = 0; i < 11; i++) { const s = .16 + R() * .2; add({ ty: 2, u: u + (R() - .5) * .04 * size, v: v + (R() - .7) * .03, s: (38 + R() * 34) * size, c: [s, s * .92, s * .82], a: .72, life: 2.4 + R() * 2, vy: -.05 - R() * .07, vx: (R() - .45) * .05, grow: 34 * size, drag: .5, rot: R() * 6, vr: (R() - .5) * .5 }); }
+    for (let i = 0; i < 26; i++) { const a = -Math.PI * R(), p = (.12 + R() * .4) * size; add({ ty: 0, u, v, s: 3 + R() * 3, c: [1, .6, .2], a: 1, life: .6 + R() * 1.1, vx: Math.cos(a) * p, vy: Math.sin(a) * p * 1.5, g: .75 }); }
+  },
+  puff(u, v, s, c, a, life, vx, vy, grow = 26) { add({ ty: 2, u, v, s, c, a, life, vx, vy, grow, rot: R() * 6, vr: (R() - .5) * .3, fadeIn: .3 }); },
+  glow(u, v, s, c, a, life) { add({ ty: 0, u, v, s, c, a, life }); },
+  light, addFlash(p) { flash = Math.max(flash, p); }, shake(p) { shake = Math.max(shake, p); },
+  // A flashbang: white-out that eases off slowly. One per scene at most, never strobing.
+  bang(u, v) { blind = 1; light(u, v, 1.2, 1.4, [1, 1, 1], .8); shake = .7; },
+};
+
+const reset = () => { parts.length = 0; lights.length = 0; holes.length = 0; };
+function go(i) {
+  i = (i + SCENES.length) % SCENES.length;
+  if (i === cur || next >= 0 || !tex[SCENES[i].id]) return;
+  next = i; k = 0; SCENES[i].seed = R() * 50; mark(i);
+}
+function mark(i) {
+  document.querySelectorAll('#rounds button').forEach((b, j) => { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
+  $('name').textContent = SCENES[i].name;
+}
+
+// ---------------------------------------------------------------- drawing
+let P = {}, qb, sb;
+const quad = (p, r) => { gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.enableVertexAttribArray(p.a.p); gl.vertexAttribPointer(p.a.p, 2, gl.FLOAT, false, 0, 0); gl.uniform4fv(p.u.rect, r); gl.uniform2f(p.u.res, W, H); };
+const LT = new Float32Array(24), LC = new Float32Array(18);
+
+function sprite(x, y, sx, sy, rot, c, a, ty) {
+  if (nv >= MAX * 6) return; const co = Math.cos(rot), si = Math.sin(rot);
+  for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]) {
+    const o = nv++ * 9, ax = qx * sx, ay = qy * sy;
+    V[o] = x + ax * co - ay * si; V[o + 1] = y + ax * si + ay * co; V[o + 2] = qx; V[o + 3] = qy; V[o + 4] = c[0]; V[o + 5] = c[1]; V[o + 6] = c[2]; V[o + 7] = a; V[o + 8] = ty;
+  }
+}
+function flushSprites() {
+  if (!nv) return; const p = P.spr; gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferData(gl.ARRAY_BUFFER, V.subarray(0, nv * 9), gl.DYNAMIC_DRAW);
+  for (const [n, c, o] of [['p', 2, 0], ['q', 2, 2], ['c', 4, 4], ['k', 1, 8]]) { gl.enableVertexAttribArray(p.a[n]); gl.vertexAttribPointer(p.a[n], c, gl.FLOAT, false, 36, o * 4); }
+  gl.uniform2f(p.u.res, W, H);
+  // Nothing may be drawn above the banner's lower edge: the battle stays in its frame.
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, Math.max(1, H - L.plate[1])); gl.drawArrays(gl.TRIANGLES, 0, nv); gl.disable(gl.SCISSOR_TEST); nv = 0;
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  if (paused || document.hidden) return;
+  time += dt; sceneT += dt;
+  const S = SCENES[cur], N = next >= 0 ? SCENES[next] : null;
+  look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 4)); look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 4));
+  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); return; } }
+  else if (sceneT > S.secs) go(cur + 1);
+  fitNow = fit(cur, sceneT);
+  if (!N || k < .35) S.run(FX, sceneT, dt);
+
+  // ---- simulate, and gather the sprites
+  const un = unit();
+  for (const b of holes) { b.t += dt; const [x, y] = toPx(fitNow, b.u, b.v); sprite(x, y, 11 * dpr * 1.6, 11 * dpr * 1.6, b.r, [.5, .5, .5], clamp((7 - b.t) / 2, 0, 1), 4); }
+  while (holes.length && holes[0].t > 7) holes.shift();
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.t += dt; if (p.t >= p.life) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    p.vy += p.g * dt; const dg = Math.exp(-p.drag * dt); p.vx *= dg; p.vy *= dg; p.u += p.vx * dt; p.v += p.vy * dt; p.rot += p.vr * dt; p.s += p.grow * dt;
+  }
+  for (const smoke of [1, 0]) for (const p of parts) {   // smoke first, light on top
+    if ((p.ty === 2) !== !!smoke) continue;
+    const f = p.t / p.life, [x, y] = toPx(fitNow, p.u, p.v);
+    const a = p.a * (p.fade === 0 ? 1 : 1 - f * f) * (p.fadeIn ? Math.min(1, f / p.fadeIn) : 1) * (N ? 1 - ease(clamp(k * 2, 0, 1)) : 1);
+    sprite(x, y, p.s * un, (p.sy ?? p.s) * un, p.rot, p.c, a, p.ty);
+  }
+  // ---- lights: the six strongest go to the plate, everything adds up for the llama
+  let fl = 0, fr = 0; const cl = [0, 0, 0], cr = [0, 0, 0]; LT.fill(0); LC.fill(0);
+  for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; l.t += dt; if (l.t >= l.life) { lights.splice(i, 1); continue; } l.now = l.p * (1 - l.t / l.life) ** 1.5; }
+  lights.sort((a, b) => b.now - a.now);
+  lights.slice(0, 6).forEach((l, i) => {
+    const x = (l.u - fitNow[0]) / fitNow[2], y = (l.v - fitNow[1]) / fitNow[3];
+    LT.set([x, y, l.r / fitNow[3] * .8, l.now], i * 4); LC.set(l.c, i * 3);
+    const e = l.now * l.r * 1.1; if (x < .5) { fl += e; l.c.forEach((c, j) => cl[j] = Math.max(cl[j], c)); } else { fr += e; l.c.forEach((c, j) => cr[j] = Math.max(cr[j], c)); }
+  });
+  shake *= Math.exp(-dt * 5); flash *= Math.exp(-dt * 7); blind *= Math.exp(-dt * 2.1);
+  const sh = [(R() - .5) * .008 * shake, (R() - .5) * .010 * shake];
+
+  // ---- plate
+  gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.clearColor(.186, .200, .145, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  let p = P.plate; quad(p, L.plate); const B = N || S, u = p.u;
+  bindTex(u.ta, 0, tex[S.id]); bindTex(u.ma, 1, tex[S.id + '-m']); bindTex(u.tb, 2, tex[B.id]); bindTex(u.mb, 3, tex[B.id + '-m']);
+  const fB = N ? fit(next, k * FADE * .5) : fitNow;
+  gl.uniform4fv(u.fa, fitNow); gl.uniform4fv(u.fb, fB); gl.uniform1f(u.t, time); gl.uniform1f(u.k, N ? ease(k) : 0); gl.uniform1f(u.seed, B.seed || 0);
+  gl.uniform4fv(u.pa, S.p); gl.uniform4fv(u.pb, B.p); gl.uniform3fv(u.ga, S.grade); gl.uniform3fv(u.gb, B.grade); gl.uniform3fv(u.sa, S.smoke); gl.uniform3fv(u.sb, B.smoke);
+  // Depth parallax: the pointer, plus a slow drift so it lives without one.
+  gl.uniform2f(u.par, (-look.x * .016 + Math.sin(time * .32) * .007), (-look.y * .010 + Math.cos(time * .27) * .003)); gl.uniform2fv(u.shake, sh);
+  gl.uniform4fv(u.lt, LT); gl.uniform3fv(u.lc, LC); gl.uniform1f(u.asp, L.asp); gl.uniform1f(u.flash, flash + blind * .9);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); flushSprites();
+  if (S.over && !N) S.over(sceneT, overlayAt);
+
+  // ---- banner
+  p = P.banner;
+  if (L.stacked || L.banner[0].wide) {       // plain olive behind the words, with the same torn edge
+    quad(p, [0, 0, W, L.by]); bindTex(p.u.tx, 0, tex.banner); gl.uniform4f(p.u.src, .20, .012, .06, .10); gl.uniform1f(p.u.edge, 1); gl.uniform1f(p.u.feather, 0);
+    gl.uniform2f(p.u.px, W / dpr, L.by / dpr); gl.uniform1f(p.u.t, 0); gl.uniform1f(p.u.flash, blind * .3); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  L.banner.forEach((b, i) => {
+    quad(p, b.r); bindTex(p.u.tx, 0, tex.banner); gl.uniform4f(p.u.src, b.s[0] / BW, b.s[1] / BANNER_H, b.s[2] / BW, b.s[3] / BANNER_H);
+    gl.uniform1f(p.u.edge, L.stacked ? 0 : 1); gl.uniform1f(p.u.feather, L.stacked ? .035 : b.wide ? .02 : 0); gl.uniform2f(p.u.px, b.r[2] / dpr, b.r[3] / dpr);
+    gl.uniform1f(p.u.t, time + i * 1.2); gl.uniform1f(p.u.flash, blind * .35 + (fl + fr) * .10); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  });
+
+  // ---- llama
+  p = P.llama; const r = [...L.llama]; r[0] += look.x * 5 * dpr; r[1] += look.y * 2 * dpr + 2 * dpr; quad(p, r);
+  bindTex(p.u.tx, 0, tex.llama); bindTex(p.u.ta, 1, tex[S.id]); bindTex(p.u.tb, 2, tex[B.id]);
+  gl.uniform1f(p.u.t, time); gl.uniform1f(p.u.k, N ? k : 0); gl.uniform1f(p.u.fl, Math.min(fl, 1.3)); gl.uniform1f(p.u.fr, Math.min(fr, 1.3)); gl.uniform1f(p.u.flash, blind + flash);
+  gl.uniform2f(p.u.look, look.x, look.y); gl.uniform3fv(p.u.fcl, cl); gl.uniform3fv(p.u.fcr, cr);
+  const e = N ? ease(k) : 0; gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  $('bar').style.transform = `scaleX(${N ? 0 : clamp(sceneT / S.secs, 0, 1)})`;
+  if (!started) { started = true; document.documentElement.classList.add('on'); }
+}
+// Scenes can draw DOM-free overlays (the bomb's display) with glow sprites at painting positions.
+const overlayAt = (u, v, s, c, a) => { const [x, y] = toPx(fitNow, u, v), n = unit(); sprite(x, y, s * n, s * n, 0, c, a, 0); flushSprites(); };
+
+// ---------------------------------------------------------------- input
+addEventListener('pointermove', (e) => { look.tx = e.clientX / innerWidth * 2 - 1; look.ty = e.clientY / innerHeight * 2 - 1; });
+document.addEventListener('pointerleave', () => { look.tx = look.ty = 0; });
+cv.addEventListener('pointerdown', (e) => {
+  // Take a shot at the scenery.
+  const x = e.clientX * W / innerWidth, y = e.clientY * H / innerHeight; if (y < L.by || next >= 0 || paused) return;
+  const u = fitNow[0] + (x - L.plate[0]) / L.plate[2] * fitNow[2], v = fitNow[1] + (y - L.plate[1]) / L.plate[3] * fitNow[3];
+  holes.push({ u, v, r: R() * 6, t: 0 }); if (holes.length > 24) holes.shift();
+  light(u, v, .16, .7, WARM, .12); shake = Math.max(shake, .25);
+  for (let i = 0; i < 9; i++) { const a = R() * 6.28; add({ ty: 0, u, v, s: 2.2 + R() * 2, c: [1, .75, .4], a: 1, life: .25 + R() * .4, vx: Math.cos(a) * .12, vy: Math.sin(a) * .2, g: .6 }); }
+  add({ ty: 2, u, v, s: 9, c: [.6, .55, .45], a: .5, life: .9, grow: 26, vy: -.03 });
+});
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(cur + 1); if (e.key === 'ArrowLeft') go(cur - 1); });
+const setPaused = (v) => { paused = v; $('pause').setAttribute('aria-pressed', v); $('pause').setAttribute('aria-label', v ? 'Play animation' : 'Pause animation'); };
+$('pause').addEventListener('click', () => setPaused(!paused));
+
+// ---------------------------------------------------------------- start
+async function start() {
+  P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), spr: program(SPR_VS, SPR_FS) };
+  qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); sb = gl.createBuffer();
+  const q = new URLSearchParams(location.search); cur = Math.max(0, SCENES.findIndex((s) => s.id === q.get('scene')));
+  const get = async (n) => { tex[n] = await loadTex(`img/${n}.webp`); };
+  const scene = async (s) => { await get(s.id + '-m'); await get(s.id); };
+  await Promise.all([get('banner'), get('llama'), scene(SCENES[cur])]);
+  SCENES.forEach((s, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
+  });
+  mark(cur); layout(); new ResizeObserver(layout).observe(cv);
+  sceneT = +q.get('t') || 0; last = performance.now(); requestAnimationFrame(frame);
+  // The other paintings load one after another once the first is on screen.
+  for (let i = 1; i < SCENES.length; i++) await scene(SCENES[(cur + i) % SCENES.length]);
+}
+// Lost context (sleep, driver reset): the simplest correct recovery is a fresh page.
+cv.addEventListener('webglcontextlost', () => location.reload());
+if (gl && !reduce.matches) start().catch((e) => { console.error(e); document.documentElement.classList.remove('on'); });

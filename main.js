@@ -10,6 +10,9 @@
 // that he belongs to the scene. A cannon on the left has to light his left arm, and that needs
 // all layers to know about the same lights.
 //
+// Six scenes are films: modelled and rendered in Blender (tools/blender), looped, and used as the
+// plate. Everything live still goes on top; see "films" below for how it keeps up with a moving camera.
+//
 // If WebGL is missing, or the visitor prefers reduced motion, the poster image underneath stays.
 import { SCENES } from './scenes.js';
 import { HOLIDAYS, today } from './holidays.js';
@@ -285,10 +288,57 @@ const get = (n) => tex[n] ? Promise.resolve() : (busy[n] ||= loadTex(`img/${n}.w
 const poseOf = (i) => 'pose-' + (SCENES[i].pose || 'arms');
 const files = (i) => [SCENES[i].id, SCENES[i].id + '-m', poseOf(i), ...(SCENES[i].extra || [])];
 const ready = (i) => files(i).every((n) => tex[n]);
-const load = (i) => Promise.all(files(i).map(get));
+const load = (i) => Promise.all([...files(i).map(get), track(SCENES[i])]);
+// ---------------------------------------------------------------- films
+// A film scene is a painted scene first: its first frame is an ordinary plate, so there is always a
+// picture, and if the browser will not play (data saver, low power mode, no codec) that is what stays.
+// The clip is fetched whole and played from memory: it is about a megabyte, it loops without asking
+// the network again, and leaving the scene can truly free it. At most three exist at a time.
+const films = {}, still = navigator.connection?.saveData;
+// Where the muzzles, engines and wheels are at every moment of the loop, measured in Blender.
+const track = async (S) => { if (S.film && !S.at) S.at = await fetch(`vid/${S.id}.json`).then((r) => r.json()).catch(() => null); };
+function film(S, from = 0) {
+  if (!S.film || still || films[S.id]) return;
+  const f = films[S.id] = { live: false, t: 0, off: new AbortController() };
+  fetch(`vid/${S.id}.mp4`, { signal: f.off.signal }).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => {
+    if (f.gone) return;
+    const v = f.v = document.createElement('video'); f.url = URL.createObjectURL(b.type === 'video/mp4' ? b : new Blob([b], { type: 'video/mp4' }));
+    v.muted = v.loop = v.playsInline = true; v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.preload = 'auto'; v.disableRemotePlayback = true; v.src = f.url; if (from) v.currentTime = from;
+    // Only upload when the decoder really has a new picture: thirty times a second, not sixty.
+    if (v.requestVideoFrameCallback) { const tick = (_, m) => { if (f.gone) return; f.fresh = true; f.next = m.mediaTime; v.requestVideoFrameCallback(tick); }; v.requestVideoFrameCallback(tick); }
+    roll();
+  }).catch(() => { if (!f.gone) f.bad = true; });
+}
+// Every film runs only while its scene is on screen, the page is visible and nobody pressed pause.
+function roll() {
+  for (const id in films) {
+    const f = films[id], v = f.v; if (!v) continue;
+    const on = !paused && !document.hidden && (SCENES[cur].id === id || (next >= 0 && SCENES[next].id === id));
+    if (on && v.paused) v.play().catch(() => {}); else if (!on && !v.paused) v.pause();
+  }
+}
+function cut(id) { const f = films[id]; f.gone = true; f.off.abort(); if (f.v) { f.v.pause(); f.v.removeAttribute('src'); f.v.load(); URL.revokeObjectURL(f.url); } if (f.tex) gl.deleteTexture(f.tex.t); delete films[id]; }
+function develop() {                                  // new picture from the decoder -> texture
+  for (const id in films) {
+    const f = films[id], v = f.v; if (!v || v.readyState < 2 || v.paused) continue;
+    if (!v.requestVideoFrameCallback && v.currentTime !== f.next) { f.fresh = true; f.next = v.currentTime; }
+    if (!f.fresh) continue; f.fresh = false;
+    if (!f.tex) { f.tex = { t: gl.createTexture() }; gl.bindTexture(gl.TEXTURE_2D, f.tex.t); for (const [k, q] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, q); }
+    gl.bindTexture(gl.TEXTURE_2D, f.tex.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); f.live = true; f.t = f.next;
+  }
+}
+const plate = (S) => films[S.id]?.live ? films[S.id].tex : tex[S.id];
+// For the choreography: the film's clock (null while only the still shows) and a point that moves with it.
+FX.clock = () => { const f = films[SCENES[cur].id]; return f?.live ? f.t : null; };
+FX.at = (name) => {
+  const S = SCENES[cur], a = S.at?.at[name]; if (!a) return [-9, -9, 9];
+  const n = S.at.n, x = ((FX.clock() ?? 0) / S.at.d % 1) * n, i = x | 0, f = x - i, j = i % n * 3, m = (i + 1) % n * 3;
+  return [mix(a[j], a[m], f), mix(a[j + 1], a[m + 1], f), mix(a[j + 2], a[m + 2], f)];
+};
 function tidy() {
   const keep = new Set(['banner', 'heli', theme?.hat[0], ...files(cur), ...files((cur + 1) % SCENES.length), ...files((cur + 2) % SCENES.length), ...(next >= 0 ? files(next) : []), ...(want >= 0 ? files(want) : [])]);
   for (const n in tex) if (!keep.has(n)) { gl.deleteTexture(tex[n].t); delete tex[n]; }
+  for (const id in films) if (![cur, (cur + 1) % SCENES.length, next, want].some((i) => SCENES[i]?.id === id)) cut(id);
 }
 let want = -1, theme = null;
 function go(i) {
@@ -296,7 +346,10 @@ function go(i) {
   if (i === cur && next < 0 || next >= 0) return;
   if (!ready(i)) { want = i; load(i).then(() => { if (want === i) go(i); }, () => { if (want === i) want = -1; }); return; }
   next = i; k = 0; SCENES[i].seed = R() * 50; mark(i);
+  const f = films[SCENES[i].id]; if (f?.v && !f.live) f.v.currentTime = 0; film(SCENES[i]); roll();
 }
+// Fetch what comes next, the nearest first.
+const ahead = async () => { const a = (cur + 1) % SCENES.length; await load(a); film(SCENES[a]); await load((cur + 2) % SCENES.length); };
 function mark(i) {
   document.querySelectorAll('#rounds button').forEach((b, j) => { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
   $('name').textContent = SCENES[i].name;
@@ -331,9 +384,10 @@ function frame(now) {
   time += dt; sceneT += dt;
   const S = SCENES[cur], N = next >= 0 ? SCENES[next] : null;
   look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 4)); look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 4));
-  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); tidy(); load((cur + 1) % SCENES.length).then(() => load((cur + 2) % SCENES.length)).catch(() => {}); return; } }
+  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); tidy(); roll(); ahead().catch(() => {}); return; } }
   else if (sceneT > S.secs && want < 0) go(cur + 1);
   fitNow = fit(cur, sceneT);
+  develop();
   if (!N || k < .35) S.run(FX, sceneT, dt);
   if (theme && !N) holidaySky(theme, dt);
 
@@ -375,7 +429,7 @@ function frame(now) {
   // ---- plate
   gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.clearColor(.186, .200, .145, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   let p = P.plate; quad(p, L.plate); const B = N || S, u = p.u;
-  bindTex(u.ta, 0, tex[S.id]); bindTex(u.ma, 1, tex[S.id + '-m']); bindTex(u.tb, 2, tex[B.id]); bindTex(u.mb, 3, tex[B.id + '-m']);
+  bindTex(u.ta, 0, plate(S)); bindTex(u.ma, 1, tex[S.id + '-m']); bindTex(u.tb, 2, plate(B)); bindTex(u.mb, 3, tex[B.id + '-m']);
   const fB = N ? fit(next, k * FADE * .5) : fitNow;
   gl.uniform4fv(u.fa, fitNow); gl.uniform4fv(u.fb, fB); gl.uniform1f(u.t, time); gl.uniform1f(u.k, N ? ease(k) : 0); gl.uniform1f(u.seed, B.seed || 0);
   gl.uniform4fv(u.pa, S.p); gl.uniform4fv(u.pb, B.p); const ht = theme ? theme.tint : [1, 1, 1]; gl.uniform3f(u.ga, S.grade[0] * ht[0], S.grade[1] * ht[1], S.grade[2] * ht[2]); gl.uniform3f(u.gb, B.grade[0] * ht[0], B.grade[1] * ht[1], B.grade[2] * ht[2]); gl.uniform3fv(u.sa, S.smoke); gl.uniform3fv(u.sb, B.smoke);
@@ -426,7 +480,7 @@ function frame(now) {
   const us = r[2] / LL.w, e = N ? ease(k) : 0, change = N && poseOf(cur) !== poseOf(next);
   const body = (t, box, cx, keep, glass) => {
     p = P.llama; quad(p, [r[0] + (box[0] - LL.x) * us, r[1] + (box[1] - LL.y) * us, box[2] * us, box[3] * us]);
-    bindTex(p.u.tx, 0, t); bindTex(p.u.ta, 1, tex[S.id]); bindTex(p.u.tb, 2, tex[B.id]); gl.uniform4f(p.u.box, ...box); gl.uniform3f(p.u.cut, cx, keep, glass);
+    bindTex(p.u.tx, 0, t); bindTex(p.u.ta, 1, plate(S)); bindTex(p.u.tb, 2, plate(B)); gl.uniform4f(p.u.box, ...box); gl.uniform3f(p.u.cut, cx, keep, glass);
     gl.uniform1f(p.u.t, time); gl.uniform1f(p.u.k, N ? k : 0); gl.uniform1f(p.u.fl, Math.min(fl, 1.3)); gl.uniform1f(p.u.fr, Math.min(fr, 1.3)); gl.uniform1f(p.u.flash, blind + flash);
     gl.uniform2f(p.u.look, look.x, look.y); gl.uniform3fv(p.u.fcl, cl); gl.uniform3fv(p.u.fcr, cr);
     gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -488,8 +542,10 @@ cv.addEventListener('pointerdown', (e) => {
   add({ ty: 2, u, v, s: 9, c: [.6, .55, .45], a: .5, life: .9, grow: 26, vy: -.03 });
 });
 addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(cur + 1); if (e.key === 'ArrowLeft') go(cur - 1); });
-const setPaused = (v) => { paused = v; $('pause').setAttribute('aria-pressed', v); $('pause').setAttribute('aria-label', v ? 'Play animation' : 'Pause animation'); };
+const setPaused = (v) => { paused = v; roll(); $('pause').setAttribute('aria-pressed', v); $('pause').setAttribute('aria-label', v ? 'Play animation' : 'Pause animation'); };
 $('pause').addEventListener('click', () => setPaused(!paused));
+document.addEventListener('visibilitychange', roll);
+addEventListener('pointerdown', roll);              // a browser that refused to autoplay may agree after a touch
 
 // ---------------------------------------------------------------- start
 async function start() {
@@ -506,8 +562,8 @@ async function start() {
   await dress(h).catch(() => dress(null));
   layout(); new ResizeObserver(layout).observe(cv);
   $('party').addEventListener('click', () => { const i = theme ? HOLIDAYS.indexOf(theme) + 1 : 0; dress(HOLIDAYS[i] || null).catch(() => {}); });
-  sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); requestAnimationFrame(frame);
-  await load((cur + 1) % SCENES.length); await load((cur + 2) % SCENES.length);
+  sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); film(SCENES[cur], SCENES[cur].at ? sceneT % SCENES[cur].at.d : 0); requestAnimationFrame(frame);
+  await ahead();
 }
 // Lost context (sleep, driver reset): the simplest correct recovery is a fresh page.
 cv.addEventListener('webglcontextlost', () => location.reload());

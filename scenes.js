@@ -13,6 +13,15 @@ const scene = (o) => ({ enter() { this.cue?.clear(); }, ...o });
 // Shellfire beyond the horizon: a glow in the haze and a rumble.
 const far = (u, v) => (fx) => { fx.light(u, v, .28, .5, [1, .6, .3], .6); fx.glow(u, v, 55, [1, .58, .28], .45, .5); fx.shake(.22); };
 
+// Film scenes: beats are cues on the film's own clock, so a gun flashes on the very frame its barrel
+// kicks, every time the loop comes round. fx.at(name) = [u, v, metres away], measured in Blender.
+const beats = (list) => { let was = null; return (fx) => { const c = fx.clock(); if (c === null) return; if (was !== null && c !== was) for (const [x, fn] of list) if (was < c ? x > was && x <= c : x > was || x <= c) fn(fx); was = c; }; };
+const heading = (a, b) => Math.atan2((b[1] - a[1]) / 1.78, b[0] - a[0]);
+const seen = ([u, v, z]) => z > 0 && u > -.05 && u < 1.05 && v > -.05 && v < 1.05;
+// Bursts from moving muzzles: [anchor, angle or function, size].
+const crews = (list, gap = 1.6) => { const g = list.map(() => ({ n: 0, w: R() * gap })); return (fx, dt) => list.forEach(([a, dir, z], i) => { const q = g[i]; q.w -= dt; if (q.w > 0) return; if (!q.n) q.n = 2 + (R() * 3 | 0); const p = fx.at(a); if (seen(p)) fx.shot(p[0], p[1], (typeof dir === 'function' ? dir(fx) : dir) + (R() - .5) * .06, 1.3, z); q.n--; q.w = q.n ? .13 : gap * (.6 + R()); }); };
+const from = (fx, dt, rate, a, fn) => { if (R() < rate * dt) { const p = fx.at(a); if (seen(p)) fn(p); } };
+
 export const SCENES = [
   scene({ id: 'camp', name: 'Base camp', secs: 9, pan: [.16, .20], p: [.55, .5, 0, 0], grade: [1, 1, 1], smoke: [.90, .78, .56], on: [1, 1, 1],
     cue: cues([[2.2, far(.33, .24)], [4.6, far(.66, .20)], [6.7, far(.31, .28)]]),
@@ -26,6 +35,16 @@ export const SCENES = [
       if (R() < dt * 2) fx.glow(.0716, .084, 46, [1, .85, .4], .35, .9);
       for (const [u, v, s] of [[.158, .225, 9], [.281, .37, 7], [.975, .105, 12]]) if (R() < dt * 1.3) fx.puff(u, v, s, [.55, .60, .72], .38, 5, .010, -.035, 9);
       this.ball -= dt; if (this.ball < 0) { this.ball = .45 + R() * .8; const left = R() < .5; if (left) fx.snowball(.375, .60, .30 + R() * .14, -.42 - R() * .12); else fx.snowball(.765 + R() * .06, .60, -.32 - R() * .14, -.40 - R() * .14); } } }),
+
+  // ---- film
+  scene({ id: 'canyon3d', film: 1, pose: 'flex', name: 'Canyon run', secs: 12, fy: .46, pan: [.33, .63], p: [.10, 0, 0, 0], grade: [1.02, 1.01, 1], smoke: [.98, .84, .70], on: [1.04, .95, .87], burst: 1,
+    beat: beats([[1.1, (fx) => fx.boom(.90, .62, .7, true)], [3.7, (fx) => fx.boom(.10, .70, .8, true)]]),
+    run(fx, t, dt) { this.beat(fx); const a = fx.at('noseA'), c = fx.at('noseC');
+      // the leader is hunted: rounds stitch the rock around him, and flares fall away behind
+      this.burst -= dt; if (this.burst < 0) { this.burst = t % 3 < 1.1 ? .13 : .5; if (t % 3 < 1.1) { const g = fx.at('gunA'); fx.shot(g[0], g[1], .55 + R() * .1, 1.1, .8); fx.chip(.70 + R() * .28, .45 + R() * .35); } }
+      if (t % 5 > 3.6 && R() < dt * 9) { const w = fx.at('tailC'); fx.rocket(w[0], w[1], .10 * (R() - .5), 0, .35, .7); }
+      for (const n of ['tipA', 'tipC']) from(fx, dt, 16, n, ([u, v]) => fx.puff(u, v, 3.5, [1, .97, .92], .35, .9, (.5 - u) * .10, -.03, 7));
+      from(fx, dt, 7, 'tailA', ([u, v]) => fx.glow(u, v, 24, [1, .62, .28], .22, .12)); from(fx, dt, 7, 'tailC', ([u, v]) => fx.glow(u, v, 20, [1, .62, .28], .22, .12)); } }),
 
   scene({ id: 'armor', pose: 'ready', name: 'Tank duel', secs: 11, pan: [.27, .80], p: [.7, 1.4, 0, 0], grade: [1, .97, .93], smoke: [.78, .64, .46], on: [1, .95, .87],
     cue: cues([
@@ -59,6 +78,14 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); if (t > .9 && (t < 4.3 || t > 6.2)) { this.ct(fx, dt); this.tt(fx, dt); }
       if (R() < dt * 2.4) fx.puff(.45 + R() * .2, .66, 34, [.50, .47, .43], .24, 5, (R() - .5) * .02, -.03, 22); embers(fx, dt, 4, .3, .8, .4, .8); } }),
 
+  // ---- film
+  scene({ id: 'train3d', film: 1, pose: 'pistols', name: 'Runaway express', secs: 12, fy: .50, pan: [.18, .82], p: [.10, 0, 0, 0], grade: [1, 1, 1], smoke: [.86, .88, .96], on: [.92, .90, 1], weather: 'snow',
+    team: crews([['g1', .10, .55], ['g2', .12, .5], ['g0', .16, .6]], 1.5), gunner: crews([['t1', (fx) => Math.PI + .28, .9], ['t2', (fx) => Math.PI + .2, .6]], 1.2), hit: 1,
+    run(fx, t, dt) { if (t > .8) { this.team(fx, dt); this.gunner(fx, dt); this.hit -= dt; if (this.hit < 0) { this.hit = .6 + R(); const p = fx.at('side'); fx.spark(p[0] + (R() - .6) * .16, p[1] + (R() - .5) * .12); } }
+      from(fx, dt, 24, 'plowR', ([u, v]) => fx.puff(u + (R() - .5) * .03, v, 16, [.93, .95, 1], .50, 1.1, .10 + R() * .10, -.10 - R() * .12, 60)); from(fx, dt, 16, 'plow', ([u, v]) => fx.puff(u + (R() - .5) * .06, v + .02, 20, [.93, .95, 1], .5, 1.0, (R() - .5) * .2, -.06 - R() * .1, 60));
+      for (const n of ['wh1', 'wh1b', 'wh2']) from(fx, dt, 9, n, ([u, v]) => fx.puff(u, v, 10, [.93, .95, 1], .42, 1.3, -.05 - R() * .05, -.03 - R() * .03, 34));
+      from(fx, dt, 5, 'exh', ([u, v]) => fx.puff(u, v, 7, [.30, .29, .36], .40, 1.8, .06, -.05, 22)); for (const n of ['headL', 'headR', 'lamp1', 'lamp1b']) from(fx, dt, 8, n, ([u, v]) => fx.glow(u, v, 40, [1, .92, .72], .22, .25)); } }),
+
   scene({ id: 'jets', pose: 'hips', name: 'Gunship run', secs: 12, fy: .53, haze: [1.3, .82, .68], pan: [.26, .78], p: [.55, .5, 0, 0], grade: [1.04, 1.02, 1.0], smoke: [.52, .33, .25], on: [1.0, .86, .78],
     // Three gunships cross the valley at different depths and speeds, noses down, bobbing.
     fly(t) { return [
@@ -90,6 +117,15 @@ export const SCENES = [
     cue: cues([[1.2, (fx) => fx.glint(.873, .235)], [2.6, (fx) => fx.shot(.388, .520, -.33, 1.6, 1.5)], [2.95, (fx) => fx.chip(.862, .30)], [4.8, (fx) => fx.glint(.862, .40)], [5.4, (fx) => fx.shot(.862, .400, P - .24, 1.6, .7)], [5.8, (fx) => fx.chip(.17, .66)], [7.6, (fx) => fx.shot(.388, .520, -.30, 1.6, 1.5)], [7.95, (fx) => { fx.chip(.862, .40); fx.boom(.862, .42, .7); }]]),
     run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.4, .3, .9, .80, [.80, .68, .52], .2); embers(fx, dt, 3, 0, 1, .5, 1); } }),
 
+  // ---- film
+  scene({ id: 'tank3d', film: 1, pose: 'rocket', name: 'Iron column', secs: 13, fy: .49, pan: [.18, .78], p: [.05, 0, 0, 0], grade: [.97, .95, .92], smoke: [.93, .79, .58], on: [1.03, .96, .86],
+    // The barrels kick at .18 and .62 of a seven-second loop.
+    beat: beats([[1.26, (fx) => { const a = fx.at('gunA'); fx.shell(a[0], a[1], heading(fx.at('gunA0'), a)); }], [1.75, (fx) => fx.boom(.93, .44, .8)], [4.34, (fx) => { const a = fx.at('gunB'); fx.shell(a[0], a[1], heading(fx.at('gunB0'), a)); }], [4.9, (fx) => fx.sand(.07, .82, 1.5)], [6.2, far(.40, .40)]]),
+    mg: crews([['mgB', (fx) => P - .12, .55]], 1.8),
+    run(fx, t, dt) { this.beat(fx); if (t > 1) this.mg(fx, dt); embers(fx, dt, 5, 0, 1, .4, .8);
+      for (const [n, z] of [['dustA', 1.5], ['dustA2', 1.5], ['dustB', 1], ['dustB2', 1]]) from(fx, dt, 5, n, ([u, v]) => fx.puff(u, v, 13 * z, [.80, .65, .44], .26, 2.2, (.5 - u) * .08, -.015 - R() * .02, 20 * z));
+      from(fx, dt, 2.4, 'far1', ([u, v]) => fx.puff(u, v, 9, [.24, .20, .18], .55, 6, .008, -.045, 13)); from(fx, dt, 2.4, 'far2', ([u, v]) => fx.puff(u, v, 10, [.26, .21, .18], .55, 6, .008, -.045, 14)); from(fx, dt, 3, 'far2', ([u, v]) => fx.glow(u + (R() - .5) * .01, v + .01, 12, [1, .5, .18], .5, .5)); } }),
+
   scene({ id: 'trench', pose: 'megaphone', name: 'Over the top', secs: 11, fy: .52, pan: [.20, .74], p: [.55, 1.3, .35, 0], grade: [1.12, 1.1, 1.1], smoke: [.36, .33, .30], on: [.80, .78, .76],
     cue: cues([[1.4, far(.30, .40)], [2.4, (fx) => fx.sand(.46, .74, 1.4)], [4.0, (fx) => fx.sky()], [5.0, (fx) => fx.boom(.80, .44, 1.1)], [6.6, (fx) => fx.sand(.70, .86, 1.5)], [8.2, far(.62, .40)], [9.3, (fx) => fx.boom(.28, .42, .9)]]),
     run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 9, .2, .8, .40, .72); if (R() < dt * 2) fx.puff(.27, .36, 12, [.16, .14, .13], .5, 5, .01, -.05, 14); if (R() < dt * 1.4) fx.puff(.735, .44, 9, [.18, .16, .15], .45, 4, .01, -.045, 12); } }),
@@ -117,6 +153,15 @@ export const SCENES = [
   scene({ id: 'market', pose: 'gunner', name: 'Bazaar ambush', secs: 11, fy: .50, pan: [.18, .80], p: [.5, 0, 0, 0], grade: [1, .99, .96], smoke: [.90, .78, .58], on: [1.02, .97, .89],
     tt: guns([[.694, .174, P - .42, .9], [.641, .582, P - .02, .95]], 1.2), us: guns([[.297, .570, -.48, .85], [.155, .512, -.95, .75]], 1.4), hit: 1,
     run(fx, t, dt) { if (t > .8) { this.tt(fx, dt); this.us(fx, dt); this.hit -= dt; if (this.hit < 0) { this.hit = .7 + R(); R() < .55 ? fx.fruit(.05 + R() * .22, .70) : fx.chip(.72 + R() * .25, .20 + R() * .3); } } dust(fx, dt, 2, 0, .9, .86, [.86, .70, .48], .22); } }),
+
+  // ---- film
+  scene({ id: 'carrier3d', film: 1, pose: 'coffee', name: 'Catapult launch', secs: 15, fy: .47, pan: [.18, .80], p: [.12, 0, 0, 0], grade: [1.02, 1, .99], smoke: [.98, .84, .72], on: [1.03, .94, .88],
+    beat: beats([[.35, (fx) => { const a = fx.at('noz'); fx.light(a[0], a[1], .4, .22, [1, .62, .3], 1.4); }], [1.7, (fx) => { const a = fx.at('noz'); fx.shake(.8); fx.light(a[0], a[1], .5, .45, [1, .65, .3], .8); for (let i = 0; i < 16; i++) fx.puff(a[0] + (R() - .3) * .10, a[1] + .12 + R() * .05, 26, [1, .92, .84], .5, 2.2, (R() - .35) * .16, -.03 - R() * .05, 60); }]]),
+    run(fx, t, dt) { this.beat(fx); const c = fx.clock() ?? 0, a = fx.at('noz');
+      // the glow of the burners stays on them all the way down the deck, shrinking with distance
+      if (c > .3 && c < 5 && seen(a) && a[2] > 4 && R() < dt * 30) { const z = Math.min(1.5, 16 / a[2]); fx.glow(a[0], a[1], 46 * z, [1, .58, .24], .16, .14); }
+      if (c > 1.7 && c < 3.2) from(fx, dt, 22, 'noz', ([u, v, z]) => fx.puff(u, v + .5 / z, 260 / z, [1, .92, .84], .35, 2, .02, -.03, 40));
+      from(fx, dt, 5, 'cat', ([u, v]) => fx.puff(u + (R() - .5) * .10, v, 14, [1, .95, .90], .34, 2.6, .03, -.03, 34)); from(fx, dt, 3, 'cat0', ([u, v]) => fx.puff(u + R() * .1, v, 24, [1, .95, .90], .30, 2.6, .04, -.03, 44)); from(fx, dt, .9, 'mast', ([u, v]) => fx.glow(u, v, 14, [1, .3, .2], .8, .5)); } }),
 
   scene({ id: 'train', pose: 'pistols', name: 'Freight yard', secs: 11, fy: .46, pan: [.20, .80], p: [.9, 0, .3, 0], grade: [1.1, 1.1, 1.08], smoke: [.42, .46, .44], on: [.74, .77, .76],
     us: guns([[.214, .326, -.82, .8], [.298, .447, -.70, .7]], 1.5), tt: guns([[.735, .530, P + .14, .7], [.800, .470, P + .10, .8]], 1.4), hit: 1,
@@ -160,6 +205,13 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); const { a, b } = this.at(t); this.gun -= dt; if (this.gun < 0) { this.gun = t % 2.6 < 1 ? .12 : .5; if (t % 2.6 < 1) fx.shot(a.u + .15, a.v - .01, a.a * .6, 1.3, .7); }
       if (R() < dt * 16) fx.glow(b.u + .035, b.v + .115, 18, [1, .5, .18], .8, .22); if (R() < dt * 9) fx.puff(b.u + .05, b.v + .12, 15, [.24, .17, .14], .6, 3, .10, .02, 22); if (R() < dt * 7) fx.puff(a.u - .17, a.v + .03, 9, [1, .95, .92], .4, 2.2, -.13, 0, 16); if (R() < dt * 2) fx.puff(1.05, R(), 60, [1, .86, .78], .22, 6, -.22, 0, 20); } }),
 
+  // ---- film
+  scene({ id: 'heli3d', film: 1, pose: 'radio', name: 'Night insertion', secs: 13, fy: .43, pan: [.31, .69], p: [.12, 0, .8, 0], grade: [1.16, 1.14, 1.12], smoke: [.30, .36, .37], on: [.68, .76, .80], haze: [.7, .9, .95],
+    door: crews([['gunA', .55, .9]], 1.5), low: crews([['gunC', 2.0, .55]], 1.7), blink: 0, side: 0,
+    cue: cues([[2.6, (fx) => fx.sky()], [5.4, (fx) => fx.boom(.55, .74, .7, true)], [8.4, (fx) => fx.sky()], [10.4, (fx) => fx.boom(.90, .80, .8, true)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (t > 1.4) { this.door(fx, dt); this.low(fx, dt); } this.blink -= dt; if (this.blink < 0) { this.blink = .9; for (const n of ['navA', 'navC']) { const p = fx.at(n); if (seen(p)) fx.glow(p[0], p[1], n === 'navA' ? 34 : 22, [1, .16, .10], .9, .4); } }
+      for (const n of ['lampA', 'lampC']) from(fx, dt, 12, n, ([u, v, z]) => fx.glow(u, v, 1100 / z, [.86, .95, .92], .16, .25)); embers(fx, dt, 8, 0, 1, .5, .95); } }),
+
   scene({ id: 'artillery', pose: 'megaphone', name: 'Fire mission', secs: 11, fy: .46, pan: [.22, .80], p: [.4, 0, 0, 0], grade: [1.25, 1.2, 1.2], smoke: [.34, .27, .22], on: [.72, .66, .62],
     cue: cues([[1.4, (fx) => fx.shell(.408, .300, -.55)], [2.6, (fx) => fx.shell(.652, .395, P + .50)], [3.6, far(.55, .48)], [5.6, (fx) => fx.shell(.408, .300, -.55)], [6.4, (fx) => fx.shell(.652, .395, P + .50)], [7.6, far(.47, .48)], [8.0, far(.62, .47)], [9.4, (fx) => { fx.shell(.408, .300, -.55); fx.shell(.652, .395, P + .50); }]]),
     run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 7, .1, .9, .5, .9); dust(fx, dt, 1.6, 0, 1, .82, [.42, .31, .22], .22); } }),
@@ -168,6 +220,12 @@ export const SCENES = [
     apc: guns([[.262, .412, .02, .9]], 1.3), post: guns([[.828, .503, P - .05, .8]], 1.0),
     cue: cues([[3.0, (fx) => fx.splash(.46, .74, 1.3)], [4.8, (fx) => fx.boom(.27, .54, 1.2)], [6.4, (fx) => fx.splash(.38, .86, 1.5)], [8.4, (fx) => fx.boom(.90, .46, 1.4)]]),
     run(fx, t, dt) { this.cue.run(t, fx); if (t > .8) { this.apc(fx, dt); if (t < 8.4) this.post(fx, dt); } if (R() < dt * 2) fx.puff(.03, .44, 22, [.66, .64, .58], .35, 5, .012, -.03, 20); if (t > 8.4 && R() < dt * 5) fx.puff(.90, .42, 16, [.2, .18, .16], .55, 4, .01, -.06, 20); } }),
+
+  // ---- film
+  scene({ id: 'beach3d', film: 1, pose: 'shoulder', name: 'First wave', secs: 15, fy: .53, pan: [.18, .82], p: [.18, 0, 0, 0], grade: [1.02, 1.01, 1], smoke: [.80, .84, .80], on: [.96, .97, .94],
+    mg: crews([['mg', (fx) => P - .16, 1]], .9), men: crews([['m0', -.05, .5], ['m1', -.05, .5], ['m2', -.05, .5], ['m3', -.05, .5], ['m4', -.05, .5], ['m5', -.05, .5]], 3.4),
+    cue: cues([[1.6, (fx) => { const p = fx.at('sea3'); fx.splash(p[0], p[1], .8); }], [3.4, (fx) => { const p = fx.at('sand1'); fx.sand(p[0], p[1], 1.2); }], [5.4, (fx) => { const p = fx.at('sea1'); fx.splash(p[0], p[1], 1.2); }], [7.6, (fx) => { const p = fx.at('sand2'); fx.sand(p[0], p[1], 1.4); }], [9.4, (fx) => { const p = fx.at('ship'); fx.light(p[0], p[1], .2, .5, [1, .6, .3], .4); fx.glow(p[0], p[1], 26, [1, .7, .35], .8, .3); }], [10.4, (fx) => { const p = fx.at('bunker'); fx.boom(p[0], p[1], 1); }], [12.8, (fx) => { const p = fx.at('sea3'); fx.splash(p[0], p[1], .9); }]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (t < 10.4 || t > 12.6) this.mg(fx, dt); this.men(fx, dt); from(fx, dt, 9, 'bowA', ([u, v]) => fx.puff(u + (R() - .5) * .06, v, 9, [.92, .96, .94], .42, .9, (R() - .4) * .06, -.07, 24)); from(fx, dt, 2, 'dune', ([u, v]) => fx.puff(u, v + .02, 14, [.22, .21, .20], .5, 6, -.010, -.045, 15)); if (t > 10.4) from(fx, dt, 5, 'bunker', ([u, v]) => fx.puff(u, v - .02, 15, [.18, .17, .16], .6, 4, .006, -.06, 20)); } }),
 
   scene({ id: 'medevac', pose: 'coffee', name: 'Medevac', secs: 11, fy: .52, pan: [.18, .82], p: [.95, 0, 0, 0], grade: [1.02, 1, .97], smoke: [.90, .72, .48], on: [1.02, .95, .85],
     rotors: [[.805, .315, 330, 24, 4, 5]], cue: cues([[3.2, far(.45, .46)], [7.0, far(.36, .46)]]),

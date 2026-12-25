@@ -266,6 +266,8 @@ export const FX = {
   fruit(u, v) { const c = [[.85, .15, .12], [.55, .75, .20], [1, .55, .12]][R() * 3 | 0]; for (let i = 0; i < 9; i++) add({ ty: 7, u, v, s: 3 + R() * 5, c, a: 1, fade: 0, life: .7 + R() * .5, vx: (R() - .5) * .26, vy: -.15 - R() * .3, g: 1 }); },
   toxic(u, v) { light(u, v, .3, .9, [.4, 1, .2], 2); for (let i = 0; i < 9; i++) add({ ty: 2, u: u + (R() - .5) * .05, v, s: 26 + R() * 20, c: [.42, .72, .20], a: .55, life: 3 + R() * 2, vx: (R() - .5) * .04, vy: -.05 - R() * .05, grow: 26, rot: R() * 6 }); },
   laser(u, v, a, len) { const l = len / 2; add({ ty: 1, u: u + Math.cos(a) * l, v: v + Math.sin(a) * l * 1.78, s: l * 1000, sy: 1.1, c: [.45, 1, .5], a: .55, life: .02, rot: a, fade: 0 }); },
+  rocket(u, v, vx, vy, g, z) { add({ ty: 0, u, v, s: 15 * z, c: [1, .78, .42], a: 1, fade: 0, life: 1.1, vx: vx * 1.6, vy: 0, g, trail: z }); light(u, v, .2, .6, WARM, .3); },
+  launch(u, v, a) { FX.shell(u, v, a); add({ ty: 0, u, v, s: 22, c: [1, .80, .45], a: 1, fade: 0, life: 1.7, vx: Math.cos(a) * .55, vy: Math.sin(a) * .55 * 1.78, g: .28, trail: 1.5 }); for (let i = 0; i < 8; i++) FX.puff(u - .16 + R() * .06, v + .24 + R() * .05, 30, [.62, .50, .42], .5, 2.4, -.10 * R(), -.02, 46); },
   glint(u, v) { add({ ty: 3, u, v, s: 34, c: [1, .98, .8], a: .9, life: .45, rot: .3 }); add({ ty: 0, u, v, s: 26, c: [1, 1, .9], a: .8, life: .5 }); },
   // Lightning behind the clouds: one soft swell, not a flicker.
   sky() { light(.55, .06, .9, .9, [.55, .75, .85], .7); light(.85, .25, .5, .6, [.55, .75, .85], .5); },
@@ -281,7 +283,7 @@ const reset = () => { parts.length = 0; lights.length = 0; holes.length = 0; };
 const busy = {};
 const get = (n) => tex[n] ? Promise.resolve() : (busy[n] ||= loadTex(`img/${n}.webp`).then((t) => { tex[n] = t; delete busy[n]; }, (e) => { delete busy[n]; throw e; }));
 const poseOf = (i) => 'pose-' + (SCENES[i].pose || 'arms');
-const files = (i) => [SCENES[i].id, SCENES[i].id + '-m', poseOf(i)];
+const files = (i) => [SCENES[i].id, SCENES[i].id + '-m', poseOf(i), ...(SCENES[i].extra || [])];
 const ready = (i) => files(i).every((n) => tex[n]);
 const load = (i) => Promise.all(files(i).map(get));
 function tidy() {
@@ -341,7 +343,7 @@ function frame(now) {
   while (holes.length && holes[0].t > 7) holes.shift();
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i]; p.t += dt; if (p.t >= p.life) { if (p.end === 'splat') { const { u, v } = p; for (let n = 0; n < 9; n++) { const a = R() * 6.28; add({ ty: 7, u, v, s: 2.5 + R() * 3, c: [.95, .97, 1], a: .95, life: .35 + R() * .4, vx: Math.cos(a) * .07, vy: Math.sin(a) * .10 - .05, g: .5 }); } add({ ty: 2, u, v, s: 12, c: [.86, .90, .98], a: .55, life: .7, grow: 26 }); } parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
-    p.vy += p.g * dt; const dg = Math.exp(-p.drag * dt); p.vx *= dg; p.vy *= dg; p.u += p.vx * dt; p.v += p.vy * dt; p.rot += p.vr * dt; p.s += p.grow * dt;
+    if (p.trail && R() < dt * 55) { FX.puff(p.u, p.v, 8 * p.trail, [.80, .74, .68], .55, 1.8, 0, 0, 14); add({ ty: 0, u: p.u, v: p.v, s: 7 * p.trail, c: [1, .6, .25], a: .8, life: .2 }); } p.vy += p.g * dt; const dg = Math.exp(-p.drag * dt); p.vx *= dg; p.vy *= dg; p.u += p.vx * dt; p.v += p.vy * dt; p.rot += p.vr * dt; p.s += p.grow * dt;
   }
   for (const smoke of [1, 0]) for (const p of parts) {   // smoke first, light on top
     if ((p.ty === 2) !== !!smoke) continue;
@@ -383,12 +385,17 @@ function frame(now) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  if (flyers.length && tex.heli) {
+  if (flyers.length) {
     const held = V.slice(0, nv * 9), hn = nv; nv = 0;            // rotors go on top of their own body, under everything else
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, Math.max(1, H - L.plate[1]));
     for (const f of flyers) {
-      const [x, y] = toPx(fitNow, f.u, f.v), w = f.w * un, h = w * tex.heli.h / tex.heli.w, fade = N ? 1 - ease(clamp(k * 2.5, 0, 1)) : 1, m = f.flip ? -1 : 1;
-      p = P.fly; quad(p, [x, y, w, h]); bindTex(p.u.tx, 0, tex.heli); gl.uniform2f(p.u.rs, f.a, f.flip ? 1 : -1); gl.uniform4f(p.u.haze, .55, .24, .18, f.haze); gl.uniform1f(p.u.a, fade); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const T = tex[f.tex || 'heli']; if (!T) continue; const [x, y] = toPx(fitNow, f.u, f.v), w = f.w * un, h = w * T.h / T.w, fade = N ? 1 - ease(clamp(k * 2.5, 0, 1)) : 1, m = f.flip ? -1 : 1;
+      p = P.fly; quad(p, [x, y, w, h]); bindTex(p.u.tx, 0, T); gl.uniform2f(p.u.rs, f.a, f.flip ? 1 : -1); gl.uniform4f(p.u.haze, S.smoke[0], S.smoke[1], S.smoke[2], f.haze || 0); gl.uniform1f(p.u.a, fade); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (f.tex === 'chute') for (let i = 0; i < 7; i++) {       // the cords, from the canopy's rim to his harness
+        const q = i / 3 - 1, ax = q * .47 * w, ay = (-.255 + .06 * q * q) * h, bx = q * .05 * w, by = .20 * h, c = Math.cos(f.a), n = Math.sin(f.a), x1 = x + ax * c - ay * n, y1 = y + ax * n + ay * c, x2 = x + bx * c - by * n, y2 = y + bx * n + by * c;
+        sprite((x1 + x2) / 2, (y1 + y2) / 2, Math.hypot(x2 - x1, y2 - y1) / 2, .55 * dpr, Math.atan2(y2 - y1, x2 - x1), [.22, .20, .14], .55 * fade * (1 - (f.haze || 0)), 5);
+      }
+      if (f.tex) { flushSprites(); gl.enable(gl.SCISSOR_TEST); continue; }
       // The hub sits a seventh of the length ahead of the middle, on the roof.
       const hx = m * .143 * w, hy = -.40 * h, cx = x + hx * Math.cos(f.a) - hy * Math.sin(f.a), cy = y + hx * Math.sin(f.a) + hy * Math.cos(f.a), X = w * .74, Y = w * .065;
       sprite(cx, cy, X, Y, f.a, [.12, .09, .08], .22 * fade, 6);

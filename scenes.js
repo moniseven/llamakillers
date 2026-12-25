@@ -137,4 +137,48 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); if (t > .8 && (t < 4.9 || t > 6.8)) { this.us(fx, dt); this.tt(fx, dt); this.hit -= dt; if (this.hit < 0) { this.hit = .6 + R(); fx.chip(.68 + R() * .3, .22 + R() * .35); } }
       // One tube is dying: a slow, uneven dip in the whole platform's light, no strobe.
       const d = 1 - .22 * Math.max(0, Math.sin(t * 2.1) * Math.sin(t * 3.7 + 1)); this.grade = [1.06 * d, 1.08 * d, 1.04 * d]; if (R() < dt * 2) fx.puff(.44 + R() * .1, .66, 30, [.70, .78, .72], .22, 5, -.01, -.02, 24); } }),
+
+  scene({ id: 'para', extra: ['chute'], pose: 'peace', name: 'Airborne', secs: 13, fy: .48, pan: [.20, .80], p: [.35, 0, 0, 0], grade: [1.02, 1.01, 1], smoke: [.92, .78, .72], on: [1.02, .96, .90],
+    // Fourteen canopies at different depths, each sinking and swinging at its own pace.
+    fly(t) {
+      this.men ||= Array.from({ length: 16 }, (_, i) => { const z = .2 + .8 * ((i * 7) % 16) / 15, f = (i * .381) % 1; return { z, u0: i % 2 ? .01 + f * .33 : .66 + f * .33, v0: (i * .617) % 1, tex: 'chute', w: 42 + 100 * z, haze: .42 * (1 - z) }; }).sort((a, b) => a.z - b.z);
+      return this.men.map((m, i) => { const x = m.v0 * 1.3 + t * (.040 + .045 * m.z); return { ...m, u: m.u0 + t * .004 * m.z + Math.sin(t * .7 + i) * .006, v: x % 1.3 - .20, a: Math.sin(t * 1.1 + i * 1.7) * .09 }; }).filter((m) => m.v < .58 + .55 * m.z); },
+    mg: guns([[.20, .60, -.5, .6]], 2.6), flak: 1.5,
+    run(fx, t, dt) { this.flak -= dt; if (this.flak < 0) { this.flak = 1 + R() * 1.4; const u = R(), v = .12 + R() * .3; fx.glow(u, v, 20, [1, .7, .4], .8, .15); for (let i = 0; i < 4; i++) fx.puff(u + (R() - .5) * .02, v + (R() - .5) * .02, 11 + R() * 7, [.34, .26, .26], .5, 2.6, .006, -.004, 8); } dust(fx, dt, 1.6, -.05, .25, .70, [.86, .78, .62], .3); } }),
+
+  scene({ id: 'carrier', extra: ['jeta'], pose: 'thumbs', name: 'Flight deck', secs: 12, fy: .50, pan: [.18, .80], p: [.45, .3, 0, 0], grade: [1.03, 1.01, .99], smoke: [.92, .82, .74], on: [1, .95, .90],
+    // Two launches: a jet climbs away from the deck and off to the right.
+    fly(t) { const o = []; for (const s of [2.2, 7.4]) { const q = t - s; if (q > 0 && q < 4.5) o.push({ tex: 'jeta', u: .30 + q * q * .055 + q * .06, v: .52 - q * .055 - q * q * .012, w: 95 + q * 34, a: -.20, haze: .18 }); } return o; },
+    cue: cues([[2.0, (fx) => { fx.shake(.6); fx.light(.30, .55, .4, .9, [1, .65, .3], .8); }], [7.2, (fx) => { fx.shake(.6); fx.light(.30, .55, .4, .9, [1, .65, .3], .8); }]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (R() < dt * 14) for (const [u, v] of [[.087, .575], [.155, .565]]) fx.glow(u, v, 26 + R() * 12, [1, .62, .28], .34, .14); if (R() < dt * 5) fx.puff(.30 + R() * .35, .62, 26, [.94, .88, .82], .34, 3, .05 * (R() - .3), -.02, 34);
+      for (const s of [2.2, 7.4]) { const q = t - s; if (q > .1 && q < 4 && R() < dt * 16) fx.glow(.30 + q * q * .055 + q * .06 - .045, .535 - q * .055 - q * q * .012 + .02, 16, [1, .6, .25], .8, .25); } } }),
+
+  scene({ id: 'dogfight', extra: ['jeta', 'jetb'], pose: 'salute', name: 'Dogfight', secs: 12, fy: .46, pan: [.26, .76], p: [.5, 0, 0, 0], grade: [1.02, 1.01, 1], smoke: [.95, .80, .70], on: [1, .95, .93],
+    at(t) { return { a: { tex: 'jeta', u: .20 + Math.sin(t * .55) * .07, v: .47 + Math.sin(t * .9) * .06, w: 340, a: Math.sin(t * .9 + 1.2) * .10 }, b: { tex: 'jetb', u: .80 + Math.sin(t * .62 + 2) * .06, v: .50 + Math.sin(t * .8 + 1) * .08, w: 330, a: .10 + Math.sin(t * .8 + 2.2) * .12 } }; },
+    fly(t) { const p = this.at(t); return [p.b, p.a]; }, gun: 1,
+    cue: cues([[4.2, (fx) => { fx.rocket(.30, .50, .30, .45, .02, 1); }], [5.3, (fx) => fx.boom(.80, .46, .8)], [8.8, (fx) => { fx.rocket(.30, .48, .30, .50, 0, 1); }], [9.9, (fx) => fx.boom(.84, .52, 1.3)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); const { a, b } = this.at(t); this.gun -= dt; if (this.gun < 0) { this.gun = t % 2.6 < 1 ? .12 : .5; if (t % 2.6 < 1) fx.shot(a.u + .15, a.v - .01, a.a * .6, 1.3, .7); }
+      if (R() < dt * 16) fx.glow(b.u + .035, b.v + .115, 18, [1, .5, .18], .8, .22); if (R() < dt * 9) fx.puff(b.u + .05, b.v + .12, 15, [.24, .17, .14], .6, 3, .10, .02, 22); if (R() < dt * 7) fx.puff(a.u - .17, a.v + .03, 9, [1, .95, .92], .4, 2.2, -.13, 0, 16); if (R() < dt * 2) fx.puff(1.05, R(), 60, [1, .86, .78], .22, 6, -.22, 0, 20); } }),
+
+  scene({ id: 'artillery', pose: 'megaphone', name: 'Fire mission', secs: 11, fy: .46, pan: [.22, .80], p: [.4, 0, 0, 0], grade: [1.25, 1.2, 1.2], smoke: [.34, .27, .22], on: [.72, .66, .62],
+    cue: cues([[1.4, (fx) => fx.shell(.408, .300, -.55)], [2.6, (fx) => fx.shell(.652, .395, P + .50)], [3.6, far(.55, .48)], [5.6, (fx) => fx.shell(.408, .300, -.55)], [6.4, (fx) => fx.shell(.652, .395, P + .50)], [7.6, far(.47, .48)], [8.0, far(.62, .47)], [9.4, (fx) => { fx.shell(.408, .300, -.55); fx.shell(.652, .395, P + .50); }]]),
+    run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 7, .1, .9, .5, .9); dust(fx, dt, 1.6, 0, 1, .82, [.42, .31, .22], .22); } }),
+
+  scene({ id: 'bridge', pose: 'ready', name: 'Broken bridge', secs: 11, fy: .50, pan: [.20, .84], p: [.45, 0, 0, 0], grade: [1.04, 1.03, 1.02], smoke: [.74, .78, .72], on: [.95, .97, .92],
+    apc: guns([[.262, .412, .02, .9]], 1.3), post: guns([[.828, .503, P - .05, .8]], 1.0),
+    cue: cues([[3.0, (fx) => fx.splash(.46, .74, 1.3)], [4.8, (fx) => fx.boom(.27, .54, 1.2)], [6.4, (fx) => fx.splash(.38, .86, 1.5)], [8.4, (fx) => fx.boom(.90, .46, 1.4)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (t > .8) { this.apc(fx, dt); if (t < 8.4) this.post(fx, dt); } if (R() < dt * 2) fx.puff(.03, .44, 22, [.66, .64, .58], .35, 5, .012, -.03, 20); if (t > 8.4 && R() < dt * 5) fx.puff(.90, .42, 16, [.2, .18, .16], .55, 4, .01, -.06, 20); } }),
+
+  scene({ id: 'medevac', pose: 'coffee', name: 'Medevac', secs: 11, fy: .52, pan: [.18, .82], p: [.95, 0, 0, 0], grade: [1.02, 1, .97], smoke: [.90, .72, .48], on: [1.02, .95, .85],
+    rotors: [[.805, .315, 330, 24, 4, 5]], cue: cues([[3.2, far(.45, .46)], [7.0, far(.36, .46)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (R() < dt * 9) { const a = R() * 6.28; fx.puff(.78 + Math.cos(a) * .14, .70 + Math.sin(a) * .05, 22, [.90, .74, .52], .38, 1.8, Math.cos(a) * .12, -.01, 40); } dust(fx, dt, 5, -.1, .9, .80, [.90, .74, .52], .28); if (R() < dt * 4) fx.paper(-.03 + R() * .5, .3 + R() * .3); } }),
+
+  scene({ id: 'tarmac', pose: 'pistols', name: 'Hijack rescue', secs: 11, fy: .52, pan: [.18, .80], p: [.3, 0, 0, 0], grade: [1.14, 1.12, 1.12], smoke: [.26, .30, .40], on: [.70, .72, .84],
+    blue: 0, side: 0, cue: cues([[4.4, (fx) => { fx.bang(.125, .36); fx.puff(.125, .38, 24, [.7, .72, .78], .5, 2, .02, -.03); }], [5.4, (fx) => fx.shot(.10, .36, -.1, .4, .6)], [5.7, (fx) => fx.shot(.115, .38, .1, .4, .6)], [8.2, (fx) => fx.boom(.06, .72, 1.1)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); this.blue -= dt; if (this.blue < 0) { this.blue = .42; this.side ^= 1; const u = this.side ? .752 : .975, c = this.side ? [.15, .35, 1] : [1, .12, .10]; fx.glow(u, .375, 46, c, .9, .4); fx.light(u, .40, .34, .9, c, .4); fx.light(u - .45, .8, .22, .4, c, .4); }
+      if (R() < dt * 2.5) fx.glow(.968, .29, 40, [1, .85, .6], .22, .6); if (R() < dt * 1.2) fx.puff(.3 + R() * .5, .78, 30, [.40, .44, .54], .2, 5, .02, -.01, 18); } }),
+
+  scene({ id: 'rockets', pose: 'rocket', name: 'Rocket battery', secs: 11, fy: .54, pan: [.22, .82], p: [.45, 1.0, 0, 0], grade: [1.08, 1.05, 1.03], smoke: [.52, .38, .32], on: [.98, .87, .78],
+    cue: cues([[1.3, (fx) => fx.launch(.372, .325, -.72)], [2.2, (fx) => fx.launch(.408, .345, -.72)], [3.4, (fx) => fx.boom(.70, .56, 1.2)], [4.0, (fx) => fx.shell(.727, .660, P + .06)], [4.4, (fx) => fx.sand(.10, .86, 1.3)], [6.0, (fx) => fx.launch(.372, .325, -.72)], [6.7, (fx) => fx.launch(.408, .345, -.72)], [8.3, (fx) => fx.boom(.86, .66, 1.6)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 9, .4, .95, .65, .9); if (R() < dt * 1.8) fx.puff(.96, .44, 14, [.22, .16, .14], .5, 5, .008, -.05, 16); if (t > 8.4 && R() < dt * 6) fx.puff(.86, .62, 16, [.18, .14, .12], .6, 4, .01, -.07, 22); } }),
 ];

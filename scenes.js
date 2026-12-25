@@ -1,19 +1,45 @@
 // scenes.js: what each battlefield looks like and what goes off in it.
-// All positions are u,v in the PAINTING (0..1), so an explosion stays on its tank whatever
-// the screen's shape. p = [smoke, fire flicker, rain, searchlight]. `on` tints the llama.
-// pan = where a narrow screen starts and ends its sideways sweep.
-const R = Math.random;
-// Fire `fn` once when the scene clock passes each time in `at`.
-const cues = (at, fn) => { const s = new Set(); return { run: (t) => at.forEach((x, i) => { if (t >= x && t < x + .4 && !s.has(i)) { s.add(i); fn(i); } }), clear: () => s.clear() }; };
-// Short bursts of rifle fire from a list of muzzles [u, v, angle, size].
-const guns = (list, gap = 1.3) => { const g = list.map(() => ({ n: 0, w: R() * gap })); return (fx, dt) => list.forEach(([u, v, a, z], i) => { const q = g[i]; q.w -= dt; if (q.w > 0) return; if (!q.n) q.n = 2 + (R() * 4 | 0); fx.shot(u, v, a + (R() - .5) * .06, 1.3, z || 1); q.n--; q.w = q.n ? .11 : gap * (.6 + R()); }); };
-const embers = (fx, dt, rate, u0, u1, v0, v1) => { if (R() < rate * dt) fx.glowDrift(u0 + R() * (u1 - u0), v0 + R() * (v1 - v0)); };
-
-const campFar = cues([2.2, 5.4, 8.3], (i) => { const u = [.22, .74, .30][i], v = .30; FXR.light(u, v, .30, .55, [1, .6, .3], .5); FXR.shake(.25); FXR.glow(u, v, 60, [1, .6, .3], .5, .45); });
-let FXR; // set on every run, so cue callbacks can reach the effects
+// Positions are u,v in the PAINTING (0..1), so an explosion stays on its tank whatever the
+// screen's shape. p = [smoke, fire flicker, rain, searchlight]. `on` tints the llama.
+// pan = where a narrow (phone) screen starts and ends its sideways sweep.
+const R = Math.random, P = Math.PI;
+// Fires each cue once as the scene clock passes it. Cues are [time, function].
+const cues = (list) => { const s = new Set(); return { run(t, fx) { list.forEach(([x, fn], i) => { if (t >= x && t < x + .5 && !s.has(i)) { s.add(i); fn(fx); } }); }, clear() { s.clear(); } }; };
+// Short bursts of rifle fire from muzzles [u, v, angle, size]. Bursts, never a strobe.
+const guns = (list, gap = 1.6) => { const g = list.map(() => ({ n: 0, w: R() * gap })); return (fx, dt) => list.forEach(([u, v, a, z], i) => { const q = g[i]; q.w -= dt; if (q.w > 0) return; if (!q.n) q.n = 2 + (R() * 3 | 0); fx.shot(u, v, a + (R() - .5) * .07, 1.3, z || 1); q.n--; q.w = q.n ? .13 : gap * (.6 + R()); }); };
+const embers = (fx, dt, rate, u0, u1, v0, v1) => { if (R() < rate * dt) fx.ember(u0 + R() * (u1 - u0), v0 + R() * (v1 - v0)); };
+const dust = (fx, dt, rate, u0, u1, v, c, a = .2) => { if (R() < rate * dt) fx.puff(u0 + R() * (u1 - u0), v, 36, c, a, 5, .02 + R() * .02, -.008); };
+const scene = (o) => ({ enter() { this.cue?.clear(); }, ...o });
+// Shellfire beyond the horizon: a glow in the haze and a rumble.
+const far = (u, v) => (fx) => { fx.light(u, v, .28, .5, [1, .6, .3], .6); fx.glow(u, v, 55, [1, .58, .28], .45, .5); fx.shake(.22); };
 
 export const SCENES = [
-  { id: 'camp', name: 'Base camp', secs: 10, fy: .5, pan: [.24, .76], p: [.55, .5, 0, 0], grade: [1, 1, 1], smoke: [.90, .78, .56], on: [1, 1, 1],
-    enter() { campFar.clear(); },
-    run(fx, t, dt) { FXR = fx; campFar.run(t); if (R() < dt * 1.2) fx.puff(-.02 + R() * .3, .86, 40, [.72, .60, .42], .22, 6, .03, -.008); } },
+  scene({ id: 'camp', name: 'Base camp', secs: 9, pan: [.16, .20], p: [.55, .5, 0, 0], grade: [1, 1, 1], smoke: [.90, .78, .56], on: [1, 1, 1],
+    cue: cues([[2.2, far(.33, .24)], [4.6, far(.66, .20)], [6.7, far(.31, .28)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.2, -.02, .3, .88, [.72, .60, .42]); embers(fx, dt, 5, 0, 1, .7, 1); } }),
+
+  scene({ id: 'armor', name: 'Tank duel', secs: 11, pan: [.27, .80], p: [.7, 1.4, 0, 0], grade: [1, .97, .93], smoke: [.78, .64, .46], on: [1, .95, .87],
+    cue: cues([
+      [1.6, (fx) => fx.shell(.450, .455, -.32)], [2.0, (fx) => fx.boom(.93, .40, .9)],
+      [4.6, (fx) => fx.shell(.693, .533, -2.86)], [5.0, (fx) => fx.boom(.05, .42, .9)],
+      [7.6, (fx) => fx.shell(.450, .455, -.32)], [8.0, (fx) => fx.boom(.86, .62, 1.25)]]),
+    mg: guns([[.174, .443, -.35, .7]], 2.4),
+    run(fx, t, dt) { this.cue.run(t, fx); this.mg(fx, dt); embers(fx, dt, 9, .55, .95, .42, .62); dust(fx, dt, 2.2, 0, .42, .84, [.74, .56, .36], .26); dust(fx, dt, 1.4, .7, 1, .76, [.74, .56, .36], .22);
+      if (R() < dt * 2.2) fx.puff(.833, .40, 16, [.2, .17, .15], .5, 5, .012, -.05, 16); if (R() < dt * 1.8) fx.puff(.63, .52, 10, [.24, .2, .17], .45, 5, .01, -.04, 12); } }),
+
+  scene({ id: 'rooftop', name: 'Rooftop drop', secs: 11, fy: .40, pan: [.24, .74], p: [.35, 1.3, 1, .42], grade: [1.08, 1.08, 1.08], smoke: [.30, .30, .27], on: [.66, .72, .74],
+    rotors: [[.2604, .160, 292, 30, 4, 4.5], [.044, .196, 38, 44, 4, 3]],
+    rifles: guns([[.618, .546, P + .04, .9], [.783, .522, P + .02, .8], [.309, .623, .10, .45]], 1.7),
+    cue: cues([[2.6, (fx) => fx.sky()], [5.2, (fx) => fx.boom(.40, .60, .7, true)], [7.9, (fx) => fx.sky()], [8.8, (fx) => fx.boom(.13, .74, .8, true)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (t > 1) this.rifles(fx, dt); embers(fx, dt, 12, .08, .55, .62, .9); if (R() < dt * 1.6) fx.puff(.17, .76, 14, [.20, .17, .14], .4, 5, .01, -.05, 14); } }),
+
+  scene({ id: 'site', name: 'Bomb site', secs: 11.2, clock: 11, pan: [.20, .22], p: [.5, 0, 0, 0], grade: [1, .98, .94], smoke: [.93, .80, .58], on: [1, .97, .90],
+    beep: 0,
+    enter() { this.beep = .4; this.done = false; },
+    run(fx, t, dt) {
+      // The display beeps faster and faster, as they do. Never quicker than about three a second.
+      const left = this.clock - t; this.beep -= dt;
+      if (this.beep <= 0 && left > .3) { this.beep = Math.max(.34, left * .13); fx.light(.243, .705, .10, 1.5, [1, .10, .06], .2); fx.glow(.243, .704, 30, [1, .12, .08], .95, .2); fx.glow(.243, .704, 90, [1, .1, .06], .28, .22); }
+      dust(fx, dt, 1.6, .3, .7, .78, [.86, .70, .46], .2); embers(fx, dt, 3, 0, 1, .6, 1);
+      if (left <= .15 && !this.done) { this.done = true; fx.boom(.20, .68, 1.7); fx.bang(.20, .68); } } }),
 ];

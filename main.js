@@ -50,7 +50,7 @@ vec3 scene(sampler2D tx,sampler2D mk,vec4 f,vec4 p,vec3 grade,vec3 sm,vec2 u){
   s=smoothstep(.42,.86,s)*p.x*(1.-d*.92)*smoothstep(.02,.5,u.y);
   c=mix(c,sm*(.72+.5*fbm(w*2.+t*.04)),s);
   // A searchlight sweeping across the far layer.
-  if(p.w>0.){vec2 b=u-vec2(.21,.24);float a=atan(b.y,b.x*asp)-(.33+.26*sin(t*.55));
+  if(p.w>0.){vec2 b=q-vec2(.398,.372);float a=atan(b.y,b.x*1.78)-(.62+.40*sin(t*.55));
     c+=vec3(1.,.88,.6)*p.w*exp(-a*a*150.)*step(0.,b.x)*exp(-length(b)*1.5)*(1.-d*.6);}
   // Rain: two depths of slanted streaks.
   if(p.z>0.){for(int i=0;i<2;i++){float z=float(i);vec2 r=vec2(u.x*asp*(34.+z*26.)+u.y*3.,u.y*(1.9+z*.8)+t*(3.1-z*.7));
@@ -136,6 +136,8 @@ void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
   else if(ty<1.5){a=exp(-v.y*v.y*9.)*smoothstep(-1.,.75,v.x)*smoothstep(1.,.86,v.x);c+=vec3(.7,.6,.4)*exp(-v.y*v.y*40.)*step(0.,v.x);} // tracer
   else if(ty<2.5){float s=fbm(v*1.7+col.a*37.+c.r*50.);a=smoothstep(1.,.2,d+(s-.5)*1.1);c*=.75+.6*s-.18*v.y;add=0.;}   // smoke
   else if(ty<3.5){float g=atan(v.y,v.x);float s=.34+.66*pow(abs(cos(g*2.5+c.b*9.)),5.);a=smoothstep(s,s*.15,d);c=mix(c,vec3(1.,.95,.75),smoothstep(.45,.0,d));} // muzzle
+  else if(ty<5.5&&ty>4.5){a=smoothstep(1.,.75,abs(v.y))*smoothstep(1.,.93,abs(v.x))*(.75+.25*abs(v.x));add=0.;}   // rotor blade
+  else if(ty>5.5){a=smoothstep(1.,.9,d)*(.35+.65*smoothstep(.2,1.,d));add=0.;}                                        // rotor disc
   else {float s=n(v*3.+col.a*9.);float hole=smoothstep(.30,.24,d+(s-.5)*.10);float rim=smoothstep(.62,.30,d+(s-.5)*.3);
     a=max(hole*.96,rim*.55);c=mix(vec3(.62,.55,.42)*(.7+s*.6),vec3(.03,.028,.02),hole);add=0.;}                        // bullet hole
   a*=col.a;gl_FragColor=vec4(c*a,a*(1.-add));}`;
@@ -225,11 +227,19 @@ export const FX = {
     light(u, v, .62 * size, 1.5, WARM, .55); shake = Math.max(shake, .9 * size); if (!soft) flash = Math.max(flash, .10 * size);
     add({ ty: 0, u, v, s: 170 * size, c: [1, .66, .28], a: 1, life: .5, grow: 90 });
     for (let i = 0; i < 7; i++) add({ ty: 0, u: u + (R() - .5) * .03 * size, v: v - R() * .03 * size, s: (34 + R() * 30) * size, c: [1, .42 + R() * .25, .10], a: .9, life: .35 + R() * .5, vy: -.10 * R(), vx: (R() - .5) * .10, grow: 50 });
-    for (let i = 0; i < 11; i++) { const s = .16 + R() * .2; add({ ty: 2, u: u + (R() - .5) * .04 * size, v: v + (R() - .7) * .03, s: (38 + R() * 34) * size, c: [s, s * .92, s * .82], a: .72, life: 2.4 + R() * 2, vy: -.05 - R() * .07, vx: (R() - .45) * .05, grow: 34 * size, drag: .5, rot: R() * 6, vr: (R() - .5) * .5 }); }
+    for (let i = 0; i < 11; i++) { const s = .16 + R() * .2; add({ ty: 2, u: u + (R() - .5) * .04 * size, v: v + (R() - .7) * .03, s: (38 + R() * 34) * size, c: [s * 1.25, s * .98, s * .70], a: .66, life: 2.4 + R() * 2, vy: -.05 - R() * .07, vx: (R() - .45) * .05, grow: 34 * size, drag: .5, rot: R() * 6, vr: (R() - .5) * .5 }); }
     for (let i = 0; i < 26; i++) { const a = -Math.PI * R(), p = (.12 + R() * .4) * size; add({ ty: 0, u, v, s: 3 + R() * 3, c: [1, .6, .2], a: 1, life: .6 + R() * 1.1, vx: Math.cos(a) * p, vy: Math.sin(a) * p * 1.5, g: .75 }); }
   },
   puff(u, v, s, c, a, life, vx, vy, grow = 26) { add({ ty: 2, u, v, s, c, a, life, vx, vy, grow, rot: R() * 6, vr: (R() - .5) * .3, fadeIn: .3 }); },
+  ember(u, v) { add({ ty: 0, u, v, s: 1.6 + R() * 2.4, c: [1, .55 + R() * .2, .2], a: .9, life: 2 + R() * 3, vx: .012 + R() * .03, vy: -.03 - R() * .05, fadeIn: .15 }); },
+  shell(u, v, a) {                                    // a tank round leaves the barrel
+    FX.shot(u, v, a, 1.6, 2.6); light(u, v, .55, 1.3, WARM, .28); shake = Math.max(shake, .7);
+    add({ ty: 0, u, v, s: 80, c: [1, .7, .32], a: 1, life: .22, grow: 200 });
+    for (let i = 0; i < 9; i++) { const f = R(); FX.puff(u + Math.cos(a) * f * .05, v + Math.sin(a) * f * .09, 20 + R() * 22, [.66, .60, .50], .5, 1.6 + R() * 1.4, Math.cos(a) * .09 * f, Math.sin(a) * .1 * f - .02, 40); }
+  },
   glow(u, v, s, c, a, life) { add({ ty: 0, u, v, s, c, a, life }); },
+  // Lightning behind the clouds: one soft swell, not a flicker.
+  sky() { light(.55, .06, .9, .9, [.55, .75, .85], .7); light(.85, .25, .5, .6, [.55, .75, .85], .5); },
   light, addFlash(p) { flash = Math.max(flash, p); }, shake(p) { shake = Math.max(shake, p); },
   // A flashbang: white-out that eases off slowly. One per scene at most, never strobing.
   bang(u, v) { blind = 1; light(u, v, 1.2, 1.4, [1, 1, 1], .8); shake = .7; },
@@ -292,6 +302,13 @@ function frame(now) {
     const a = p.a * (p.fade === 0 ? 1 : 1 - f * f) * (p.fadeIn ? Math.min(1, f / p.fadeIn) : 1) * (N ? 1 - ease(clamp(k * 2, 0, 1)) : 1);
     sprite(x, y, p.s * un, (p.sy ?? p.s) * un, p.rot, p.c, a, p.ty);
   }
+  if (S.rotors && k < .3) for (const [ru, rv, rx, ry, n, w] of S.rotors) {
+    // Spinning blades seen edge-on: each one is a line from the hub round a flat ellipse, drawn
+    // three times a little apart for motion blur.
+    const [cx, cy] = toPx(fitNow, ru, rv), X = rx * un, Y = ry * un, fa = 1 - k / .3;
+    sprite(cx, cy, X, Y, 0, [.10, .12, .11], .20 * fa, 6);
+    for (let b = 0; b < n; b++) for (let g = 0; g < 3; g++) { const a = time * 21 + b * 6.2832 / n - g * .09, ex = Math.cos(a) * X, ey = Math.sin(a) * Y, l = Math.hypot(ex, ey) / 2; sprite(cx + ex / 2, cy + ey / 2, l, w * un * (.7 + .5 * Math.abs(Math.sin(a))), Math.atan2(ey, ex), [.07, .08, .07], (.5 - g * .15) * fa, 5); }
+  }
   // ---- lights: the six strongest go to the plate, everything adds up for the llama
   let fl = 0, fr = 0; const cl = [0, 0, 0], cr = [0, 0, 0]; LT.fill(0); LC.fill(0);
   for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; l.t += dt; if (l.t >= l.life) { lights.splice(i, 1); continue; } l.now = l.p * (1 - l.t / l.life) ** 1.5; }
@@ -322,12 +339,12 @@ function frame(now) {
   // ---- banner
   p = P.banner;
   if (L.stacked || L.banner[0].wide) {       // plain olive behind the words, with the same torn edge
-    quad(p, [0, 0, W, L.by]); bindTex(p.u.tx, 0, tex.banner); gl.uniform4f(p.u.src, .20, .012, .06, .10); gl.uniform1f(p.u.edge, 1); gl.uniform1f(p.u.feather, 0);
+    quad(p, [0, 0, W, L.by]); bindTex(p.u.tx, 0, tex.banner); gl.uniform4f(p.u.src, .20, .10, 0, 0); gl.uniform1f(p.u.edge, 1); gl.uniform1f(p.u.feather, 0);
     gl.uniform2f(p.u.px, W / dpr, L.by / dpr); gl.uniform1f(p.u.t, 0); gl.uniform1f(p.u.flash, blind * .3); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   L.banner.forEach((b, i) => {
     quad(p, b.r); bindTex(p.u.tx, 0, tex.banner); gl.uniform4f(p.u.src, b.s[0] / BW, b.s[1] / BANNER_H, b.s[2] / BW, b.s[3] / BANNER_H);
-    gl.uniform1f(p.u.edge, L.stacked ? 0 : 1); gl.uniform1f(p.u.feather, L.stacked ? .035 : b.wide ? .02 : 0); gl.uniform2f(p.u.px, b.r[2] / dpr, b.r[3] / dpr);
+    gl.uniform1f(p.u.edge, L.stacked ? 0 : 1); gl.uniform1f(p.u.feather, L.stacked ? .05 : b.wide ? .02 : 0); gl.uniform2f(p.u.px, b.r[2] / dpr, b.r[3] / dpr);
     gl.uniform1f(p.u.t, time + i * 1.2); gl.uniform1f(p.u.flash, blind * .35 + (fl + fr) * .10); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   });
 
@@ -339,6 +356,7 @@ function frame(now) {
   const e = N ? ease(k) : 0; gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
+  if (S.clock && !N) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
   $('bar').style.transform = `scaleX(${N ? 0 : clamp(sceneT / S.secs, 0, 1)})`;
   if (!started) { started = true; document.documentElement.classList.add('on'); }
 }

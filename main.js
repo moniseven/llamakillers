@@ -255,6 +255,7 @@ export const FX = {
     for (let i = 0; i < 9; i++) { const f = R(); FX.puff(u + Math.cos(a) * f * .05, v + Math.sin(a) * f * .09, 20 + R() * 22, [.66, .60, .50], .5, 1.6 + R() * 1.4, Math.cos(a) * .09 * f, Math.sin(a) * .1 * f - .02, 40); }
   },
   glow(u, v, s, c, a, life) { add({ ty: 0, u, v, s, c, a, life }); },
+  snowball(u, v, vx, vy) { add({ ty: 7, u, v, s: 8, c: [.96, .98, 1], a: 1, fade: 0, life: 1.25, vx, vy, g: .85, end: 'splat' }); },
   // Lightning behind the clouds: one soft swell, not a flicker.
   sky() { light(.55, .06, .9, .9, [.55, .75, .85], .7); light(.85, .25, .5, .6, [.55, .75, .85], .5); },
   light, addFlash(p) { flash = Math.max(flash, p); }, shake(p) { shake = Math.max(shake, p); },
@@ -328,7 +329,7 @@ function frame(now) {
   for (const b of holes) { b.t += dt; const [x, y] = toPx(fitNow, b.u, b.v); sprite(x, y, 11 * dpr * 1.6, 11 * dpr * 1.6, b.r, [.5, .5, .5], clamp((7 - b.t) / 2, 0, 1), 4); }
   while (holes.length && holes[0].t > 7) holes.shift();
   for (let i = parts.length - 1; i >= 0; i--) {
-    const p = parts[i]; p.t += dt; if (p.t >= p.life) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    const p = parts[i]; p.t += dt; if (p.t >= p.life) { if (p.end === 'splat') { const { u, v } = p; for (let n = 0; n < 9; n++) { const a = R() * 6.28; add({ ty: 7, u, v, s: 2.5 + R() * 3, c: [.95, .97, 1], a: .95, life: .35 + R() * .4, vx: Math.cos(a) * .07, vy: Math.sin(a) * .10 - .05, g: .5 }); } add({ ty: 2, u, v, s: 12, c: [.86, .90, .98], a: .55, life: .7, grow: 26 }); } parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
     p.vy += p.g * dt; const dg = Math.exp(-p.drag * dt); p.vx *= dg; p.vy *= dg; p.u += p.vx * dt; p.v += p.vy * dt; p.rot += p.vr * dt; p.s += p.grow * dt;
   }
   for (const smoke of [1, 0]) for (const p of parts) {   // smoke first, light on top
@@ -476,6 +477,7 @@ async function start() {
   qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); sb = gl.createBuffer();
   const q = new URLSearchParams(location.search), hq = q.get('holiday');
   const h = hq ? HOLIDAYS.find((x) => x.id === hq) || null : today();
+  for (let i = SCENES.length - 1; i >= 0; i--) if (SCENES[i].only && SCENES[i].only !== h?.id && q.get('scene') !== SCENES[i].id) SCENES.splice(i, 1);
   cur = SCENES.findIndex((s) => s.id === (q.get('scene') || h?.first)); if (cur < 0) cur = 0;
   await Promise.all([get('banner'), get('heli'), load(cur)]);
   SCENES.forEach((s, i) => {

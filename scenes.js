@@ -18,7 +18,16 @@ export const SCENES = [
     cue: cues([[2.2, far(.33, .24)], [4.6, far(.66, .20)], [6.7, far(.31, .28)]]),
     run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.2, -.02, .3, .88, [.72, .60, .42]); embers(fx, dt, 5, 0, 1, .7, 1); } }),
 
-  scene({ id: 'armor', name: 'Tank duel', secs: 11, pan: [.27, .80], p: [.7, 1.4, 0, 0], grade: [1, .97, .93], smoke: [.78, .64, .46], on: [1, .95, .87],
+  // The Christmas truce: nobody shoots tonight. Shown only while the Christmas theme is on.
+  scene({ id: 'xmas', only: 'xmas', pose: 'thumbs', name: 'Christmas truce', secs: 13, fy: .52, pan: [.18, .82], p: [.12, 0, 0, 0], grade: [1.08, 1.06, 1.04], smoke: [.42, .48, .62], on: [.80, .82, .92],
+    ball: 1,
+    run(fx, t, dt) {
+      [[93, 145], [129, 148], [110, 190], [148, 214], [155, 247], [123, 292], [92, 314], [69, 240], [30, 342], [178, 331], [186, 397], [14, 402], [50, 412], [18, 464]].forEach(([x, y], i) => { const w = Math.sin(t * (1.3 + i % 5 * .3) + i * 2.4); if (w > .55 && R() < dt * 9) fx.glow(x / 1536, y / 864, 17, [[1, .82, .4], [1, .3, .3], [.45, .75, 1]][i % 3], .55, .5); });
+      if (R() < dt * 2) fx.glow(.0716, .084, 46, [1, .85, .4], .35, .9);
+      for (const [u, v, s] of [[.158, .225, 9], [.281, .37, 7], [.975, .105, 12]]) if (R() < dt * 1.3) fx.puff(u, v, s, [.55, .60, .72], .38, 5, .010, -.035, 9);
+      this.ball -= dt; if (this.ball < 0) { this.ball = .45 + R() * .8; const left = R() < .5; if (left) fx.snowball(.375, .60, .30 + R() * .14, -.42 - R() * .12); else fx.snowball(.765 + R() * .06, .60, -.32 - R() * .14, -.40 - R() * .14); } } }),
+
+  scene({ id: 'armor', pose: 'ready', name: 'Tank duel', secs: 11, pan: [.27, .80], p: [.7, 1.4, 0, 0], grade: [1, .97, .93], smoke: [.78, .64, .46], on: [1, .95, .87],
     cue: cues([
       [1.6, (fx) => fx.shell(.450, .455, -.32)], [2.0, (fx) => fx.boom(.93, .40, .9)],
       [4.6, (fx) => fx.shell(.693, .533, -2.86)], [5.0, (fx) => fx.boom(.05, .42, .9)],
@@ -27,13 +36,13 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); this.mg(fx, dt); embers(fx, dt, 9, .55, .95, .42, .62); dust(fx, dt, 2.2, 0, .42, .84, [.74, .56, .36], .26); dust(fx, dt, 1.4, .7, 1, .76, [.74, .56, .36], .22);
       if (R() < dt * 2.2) fx.puff(.833, .40, 16, [.2, .17, .15], .5, 5, .012, -.05, 16); if (R() < dt * 1.8) fx.puff(.63, .52, 10, [.24, .2, .17], .45, 5, .01, -.04, 12); } }),
 
-  scene({ id: 'rooftop', name: 'Rooftop drop', secs: 11, fy: .40, pan: [.24, .74], p: [.35, 1.3, 1, .42], grade: [1.08, 1.08, 1.08], smoke: [.30, .30, .27], on: [.66, .72, .74],
+  scene({ id: 'rooftop', pose: 'salute', name: 'Rooftop drop', secs: 11, fy: .40, pan: [.24, .74], p: [.35, 1.3, 1, .42], grade: [1.08, 1.08, 1.08], smoke: [.30, .30, .27], on: [.66, .72, .74],
     rotors: [[.2604, .160, 292, 30, 4, 4.5], [.044, .196, 38, 44, 4, 3]],
     rifles: guns([[.618, .546, P + .04, .9], [.783, .522, P + .02, .8], [.309, .623, .10, .45]], 1.7),
     cue: cues([[2.6, (fx) => fx.sky()], [5.2, (fx) => fx.boom(.40, .60, .7, true)], [7.9, (fx) => fx.sky()], [8.8, (fx) => fx.boom(.13, .74, .8, true)]]),
     run(fx, t, dt) { this.cue.run(t, fx); if (t > 1) this.rifles(fx, dt); embers(fx, dt, 12, .08, .55, .62, .9); if (R() < dt * 1.6) fx.puff(.17, .76, 14, [.20, .17, .14], .4, 5, .01, -.05, 14); } }),
 
-  scene({ id: 'site', name: 'Bomb site', secs: 11.2, clock: 11, fy: .60, pan: [.20, .22], p: [.5, 0, 0, 0], grade: [1, .98, .94], smoke: [.93, .80, .58], on: [1, .97, .90],
+  scene({ id: 'site', pose: 'cutters', name: 'Bomb site', secs: 11.2, clock: 11, fy: .60, pan: [.20, .22], p: [.5, 0, 0, 0], grade: [1, .98, .94], smoke: [.93, .80, .58], on: [1, .97, .90],
     beep: 0,
     enter() { this.beep = .4; this.done = false; },
     run(fx, t, dt) {
@@ -50,7 +59,7 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); if (t > .9 && (t < 4.3 || t > 6.2)) { this.ct(fx, dt); this.tt(fx, dt); }
       if (R() < dt * 2.4) fx.puff(.45 + R() * .2, .66, 34, [.50, .47, .43], .24, 5, (R() - .5) * .02, -.03, 22); embers(fx, dt, 4, .3, .8, .4, .8); } }),
 
-  scene({ id: 'jets', name: 'Gunship run', secs: 12, fy: .53, haze: [1.3, .82, .68], pan: [.26, .78], p: [.55, .5, 0, 0], grade: [1.04, 1.02, 1.0], smoke: [.52, .33, .25], on: [1.0, .86, .78],
+  scene({ id: 'jets', pose: 'hips', name: 'Gunship run', secs: 12, fy: .53, haze: [1.3, .82, .68], pan: [.26, .78], p: [.55, .5, 0, 0], grade: [1.04, 1.02, 1.0], smoke: [.52, .33, .25], on: [1.0, .86, .78],
     // Three gunships cross the valley at different depths and speeds, noses down, bobbing.
     fly(t) { return [
       { u: -.16 + t * .088, v: .27 + Math.sin(t * 1.3) * .012, w: 190, a: .09 + Math.sin(t * 1.1) * .02, haze: .10 },

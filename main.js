@@ -261,6 +261,11 @@ export const FX = {
     for (let i = 0; i < 14; i++) add({ ty: 7, u, v, s: 2 + R() * 3, c, a: .9, life: .8 + R() * .6, vx: (R() - .5) * .22 * z, vy: -(.2 + R() * .4) * z, g: .8 }); },
   splash(u, v, z) { FX.column(u, v, z, [.84, .90, .92], [.55, .66, .70]); }, sand(u, v, z) { FX.column(u, v, z, [.80, .66, .46], [.42, .33, .23]); }, snowburst(u, v, z) { FX.column(u, v, z, [.95, .97, 1], [.62, .68, .78]); },
   chip(u, v) { for (let i = 0; i < 12; i++) add({ ty: 10, u, v, s: 2 + R() * 3, sy: 2, c: [.70, .60, .46], a: 1, life: .5 + R() * .6, vx: (R() - .5) * .22, vy: -R() * .25, g: .8, vr: 6 }); FX.puff(u, v, 12, [.78, .68, .54], .6, 1.4, 0, -.02, 24); light(u, v, .08, .5, WARM, .1); },
+  spark(u, v) { light(u, v, .09, .7, WARM, .1); add({ ty: 3, u, v, s: 16, c: [1, .85, .4], a: 1, life: .08, fade: 0 }); for (let i = 0; i < 12; i++) { const a = R() * 6.28, q = .06 + R() * .2; add({ ty: 0, u, v, s: 2 + R() * 1.6, c: [1, .75, .35], a: 1, life: .25 + R() * .4, vx: Math.cos(a) * q, vy: Math.sin(a) * q * 1.5, g: .9 }); } },
+  paper(u, v) { add({ ty: 10, u, v, s: 9 + R() * 5, sy: 7, c: [.95, .92, .84], a: .95, life: 7, vx: (R() - .5) * .05, vy: .10 + R() * .06, vr: (R() - .5) * 3, rot: R() * 6 }); },
+  fruit(u, v) { const c = [[.85, .15, .12], [.55, .75, .20], [1, .55, .12]][R() * 3 | 0]; for (let i = 0; i < 9; i++) add({ ty: 7, u, v, s: 3 + R() * 5, c, a: 1, fade: 0, life: .7 + R() * .5, vx: (R() - .5) * .26, vy: -.15 - R() * .3, g: 1 }); },
+  toxic(u, v) { light(u, v, .3, .9, [.4, 1, .2], 2); for (let i = 0; i < 9; i++) add({ ty: 2, u: u + (R() - .5) * .05, v, s: 26 + R() * 20, c: [.42, .72, .20], a: .55, life: 3 + R() * 2, vx: (R() - .5) * .04, vy: -.05 - R() * .05, grow: 26, rot: R() * 6 }); },
+  laser(u, v, a, len) { const l = len / 2; add({ ty: 1, u: u + Math.cos(a) * l, v: v + Math.sin(a) * l * 1.78, s: l * 1000, sy: 1.1, c: [.45, 1, .5], a: .55, life: .02, rot: a, fade: 0 }); },
   glint(u, v) { add({ ty: 3, u, v, s: 34, c: [1, .98, .8], a: .9, life: .45, rot: .3 }); add({ ty: 0, u, v, s: 26, c: [1, 1, .9], a: .8, life: .5 }); },
   // Lightning behind the clouds: one soft swell, not a flicker.
   sky() { light(.55, .06, .9, .9, [.55, .75, .85], .7); light(.85, .25, .5, .6, [.55, .75, .85], .5); },
@@ -426,7 +431,7 @@ function frame(now) {
 
   if (S.clock && next < 0) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
   $('bar').style.transform = `scaleX(${N ? 0 : clamp(sceneT / S.secs, 0, 1)})`;
-  if (!started) { started = true; document.documentElement.classList.add('on'); }
+  if (!started) { started = true; document.documentElement.classList.add('on'); mark(next >= 0 ? next : cur); }
 }
 // ---------------------------------------------------------------- holidays
 const WEATHER = { snow: { air: ['snow', 130, .16, .6, 3.2, [[1, 1, 1]], 0] } };

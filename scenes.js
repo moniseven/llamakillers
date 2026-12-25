@@ -52,7 +52,7 @@ export const SCENES = [
       dust(fx, dt, 1.6, .3, .7, .78, [.86, .70, .46], .2); embers(fx, dt, 3, 0, 1, .6, 1);
       if (left <= .15 && !this.done) { this.done = true; fx.boom(.20, .68, 1.7); fx.bang(.20, .68); } } }),
 
-  scene({ id: 'breach', name: 'Warehouse breach', secs: 11, fy: .52, pan: [.17, .82], p: [1.0, .25, 0, 0], grade: [1.05, 1.02, .98], smoke: [.62, .58, .52], on: [.86, .83, .78],
+  scene({ id: 'breach', pose: 'grenade', name: 'Warehouse breach', secs: 11, fy: .52, pan: [.17, .82], p: [1.0, .25, 0, 0], grade: [1.05, 1.02, .98], smoke: [.62, .58, .52], on: [.86, .83, .78],
     ct: guns([[.2135, .405, -.42, .9], [.321, .4745, -.02, .9], [.381, .495, .02, .7]], 1.5),
     tt: guns([[.674, .542, P, .75], [.786, .529, P, .95]], 1.5),
     cue: cues([[4.4, (fx) => { fx.puff(.47, .62, 30, [.5, .48, .44], .5, 2, 0, -.02); fx.bang(.47, .60); }]]),
@@ -71,4 +71,22 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 8, .05, .95, .7, .95);
       this.flak -= dt; if (this.flak < 0) { this.flak = .5 + R() * .9; const u = .08 + R() * .84, v = .16 + R() * .26; fx.light(u, v, .10, .7, [1, .6, .3], .16); fx.glow(u, v, 24, [1, .7, .35], .9, .16); for (let i = 0; i < 4; i++) fx.puff(u + (R() - .5) * .02, v + (R() - .5) * .025, 13 + R() * 9, [.22, .13, .11], .6, 2.6, .006, -.006, 8); }
       this.gun -= dt; if (this.gun < 0) { const f = this.fly(t)[t % 4 < 2 ? 0 : 2], m = f.flip ? -1 : 1; this.gun = t % 2 < .8 ? .14 : .4; if (f.u > .02 && f.u < .98) fx.shot(f.u + m * .045, f.v + .035, f.flip ? P - .55 : .55, 1.0, .5); } } }),
+
+  scene({ id: 'beach', pose: 'point', name: 'Beach landing', secs: 11, fy: .58, pan: [.18, .78], p: [.45, .2, 0, 0], grade: [1.03, 1.02, 1], smoke: [.62, .64, .60], on: [.95, .97, .94],
+    squad: guns([[.349, .658, -.16, .75], [.235, .653, -.10, .65], [.137, .653, -.08, .6]], 1.5), mg: guns([[.735, .475, P - .32, .95]], .9),
+    cue: cues([[1.7, (fx) => fx.splash(.30, .55, 1.2)], [3.6, (fx) => fx.sand(.55, .74, 1.1)], [5.8, (fx) => fx.splash(.41, .53, .9)], [7.4, (fx) => fx.sand(.24, .88, 1.2)], [9.2, (fx) => fx.boom(.80, .50, 1.1)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); this.squad(fx, dt); this.mg(fx, dt); if (R() < dt * 2) fx.puff(.64, .46, 13, [.22, .20, .18], .5, 5, .012, -.05, 14); if (R() < dt * 1.5) fx.puff(R() * .3, .60, 16, [.86, .92, .90], .35, 1.6, .01, -.03, 18); } }),
+
+  scene({ id: 'snow', pose: 'fist', name: 'Frozen pass', secs: 11, fy: .56, pan: [.20, .78], p: [.5, 0, 0, 0], grade: [.94, .96, .99], smoke: [.88, .92, .98], on: [.92, .96, 1.02], weather: 'snow',
+    ski: guns([[.357, .635, -.10, .8]], 1.1),
+    cue: cues([[2.4, (fx) => fx.shell(.620, .475, P + .03)], [2.8, (fx) => fx.snowburst(.16, .90, 1.3)], [6.6, (fx) => fx.shell(.620, .475, P + .03)], [7.0, (fx) => fx.snowburst(.30, .84, 1.2)], [9.0, (fx) => fx.boom(.80, .60, .8)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); this.ski(fx, dt); if (R() < dt * 3) fx.puff(-.03 + R() * .8, .80 + R() * .15, 34, [.94, .96, 1], .26, 4, .06, -.004, 20); } }),
+
+  scene({ id: 'naval', pose: 'coffee', name: 'Night broadside', secs: 12, fy: .50, pan: [.24, .80], p: [.35, 1.4, 0, 0], grade: [1.1, 1.08, 1.08], smoke: [.24, .22, .26], on: [.70, .68, .74],
+    cue: cues([[1.6, (fx) => fx.shell(.297, .445, -.45)], [2.0, (fx) => fx.shell(.362, .460, -.42)], [3.0, (fx) => fx.boom(.79, .42, 1.2)], [5.2, (fx) => fx.splash(.60, .86, 1.8)], [7.0, (fx) => fx.shell(.297, .445, -.45)], [7.4, (fx) => fx.shell(.362, .460, -.42)], [8.3, (fx) => fx.boom(.88, .50, 1.5)], [10.2, (fx) => fx.splash(.47, .90, 1.5)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); embers(fx, dt, 16, .64, .96, .25, .62); if (R() < dt * 2.2) fx.puff(.90, .24, 20, [.24, .12, .08], .5, 5, .014, -.05, 18); if (R() < dt * 2.4) fx.puff(.40 + R() * .06, .78, 10, [.70, .76, .84], .4, 1.4, .02, -.05, 16); } }),
+
+  scene({ id: 'sniper', pose: 'shoulder', name: "Sniper's nest", secs: 11, fy: .50, pan: [.22, .84], p: [.5, 0, 0, 0], grade: [1.02, 1, .97], smoke: [.88, .76, .60], on: [1, .95, .88],
+    cue: cues([[1.2, (fx) => fx.glint(.873, .235)], [2.6, (fx) => fx.shot(.388, .520, -.33, 1.6, 1.5)], [2.95, (fx) => fx.chip(.862, .30)], [4.8, (fx) => fx.glint(.862, .40)], [5.4, (fx) => fx.shot(.862, .400, P - .24, 1.6, .7)], [5.8, (fx) => fx.chip(.17, .66)], [7.6, (fx) => fx.shot(.388, .520, -.30, 1.6, 1.5)], [7.95, (fx) => { fx.chip(.862, .40); fx.boom(.862, .42, .7); }]]),
+    run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.4, .3, .9, .80, [.80, .68, .52], .2); embers(fx, dt, 3, 0, 1, .5, 1); } }),
 ];

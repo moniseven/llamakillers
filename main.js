@@ -152,7 +152,7 @@ void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
   else if(ty>7.5&&ty<8.5){float b=length(v*vec2(3.4,2.5)-vec2(0.,.35));float g=exp(-d*d*4.);a=max(smoothstep(1.,.82,b),g*.55);c=mix(c*1.1,vec3(1.),smoothstep(.7,.0,length(v*vec2(3.4,2.5)-vec2(-.25,.05)))*.7);add=smoothstep(.8,1.05,b);}   // bulb
   else if(ty>8.5&&ty<9.5){vec2 h2=vec2(abs(v.x)*1.15,-v.y*1.15+.18);float s=h2.x*h2.x+pow(h2.y-sqrt(h2.x)*.62,2.);a=smoothstep(.62,.54,s);c*=.82+.35*smoothstep(.4,-.6,v.y);add=0.;}             // heart
   else if(ty>9.5&&ty<10.5){a=step(abs(v.x),.92)*step(abs(v.y),.92);c*=.75+.35*v.y*.5+.2;add=0.;}                     // confetti
-  else if(ty>10.5&&ty<11.5){float x=abs(v.x);float w=.30*sin(x*3.1)-.12+.10*abs(sin(x*9.));float b=smoothstep(.02,-.02,abs(v.y+.05*x)-max(w,0.)*(1.-x))+smoothstep(.17,.13,length(v*vec2(1.2,.7)))+smoothstep(.02,-.02,x*1.4+(-v.y-.30)*.9)*step(-.42,v.y)*step(v.y,-.1)*step(.02,x);a=clamp(b,0.,1.);add=0.;} // bat
+  else if(ty>10.5&&ty<11.5){float x=abs(v.x);float tp=-.62*pow(max(sin(x*2.9),0.),.7)*(1.-.35*x)-.04;float bt=.02-.42*x+.26*abs(sin(x*8.6))*(1.-x)+.10;float w=smoothstep(tp-.05,tp+.03,v.y)*smoothstep(bt+.05,bt-.03,v.y)*step(x,.97);float b=smoothstep(.17,.13,length(v*vec2(1.25,.62)-vec2(0.,.02)));float e=smoothstep(.03,-.03,abs(x-.09)*2.2+(-v.y-.42))*step(-.42,v.y)*step(v.y,-.18);a=clamp(w+b+e,0.,1.);add=0.;} // bat
   else if(ty>11.5&&ty<12.5){float g=atan(v.x,-v.y);float s=.80*pow(abs(cos(g*1.5)),.42);a=smoothstep(s,s-.07,d);a=max(a,step(abs(v.x-.08*v.y),.06)*step(0.,v.y)*step(v.y,.95));c*=.8+.4*d;add=0.;}   // clover
   else if(ty>12.5){float w=.52*(1.-v.x*v.x)*(1.-.18*abs(sin(v.x*12.)));a=smoothstep(w,w-.08,abs(v.y));c*=.85+.3*smoothstep(.06,.0,abs(v.y));add=0.;}   // leaf
   else {float s=n(v*3.+col.a*9.);float hole=smoothstep(.30,.24,d+(s-.5)*.10);float rim=smoothstep(.62,.30,d+(s-.5)*.3);
@@ -256,6 +256,12 @@ export const FX = {
   },
   glow(u, v, s, c, a, life) { add({ ty: 0, u, v, s, c, a, life }); },
   snowball(u, v, vx, vy) { add({ ty: 7, u, v, s: 8, c: [.96, .98, 1], a: 1, fade: 0, life: 1.25, vx, vy, g: .85, end: 'splat' }); },
+  // Shells that miss: columns of water, sand or snow.
+  column(u, v, z, c, dark) { shake = Math.max(shake, .5 * z); light(u, v, .16 * z, .35, WARM, .15); for (let i = 0; i < 16; i++) { const f = R(); add({ ty: 2, u: u + (R() - .5) * .014 * z, v: v - f * .02, s: (9 + R() * 12) * z, c: R() < .3 ? dark : c, a: .8, life: .9 + R() * .9, vx: (R() - .5) * .05 * z, vy: -(.16 + f * .34) * z, g: .42, grow: 20 * z, rot: R() * 6 }); }
+    for (let i = 0; i < 14; i++) add({ ty: 7, u, v, s: 2 + R() * 3, c, a: .9, life: .8 + R() * .6, vx: (R() - .5) * .22 * z, vy: -(.2 + R() * .4) * z, g: .8 }); },
+  splash(u, v, z) { FX.column(u, v, z, [.84, .90, .92], [.55, .66, .70]); }, sand(u, v, z) { FX.column(u, v, z, [.80, .66, .46], [.42, .33, .23]); }, snowburst(u, v, z) { FX.column(u, v, z, [.95, .97, 1], [.62, .68, .78]); },
+  chip(u, v) { for (let i = 0; i < 12; i++) add({ ty: 10, u, v, s: 2 + R() * 3, sy: 2, c: [.70, .60, .46], a: 1, life: .5 + R() * .6, vx: (R() - .5) * .22, vy: -R() * .25, g: .8, vr: 6 }); FX.puff(u, v, 12, [.78, .68, .54], .6, 1.4, 0, -.02, 24); light(u, v, .08, .5, WARM, .1); },
+  glint(u, v) { add({ ty: 3, u, v, s: 34, c: [1, .98, .8], a: .9, life: .45, rot: .3 }); add({ ty: 0, u, v, s: 26, c: [1, 1, .9], a: .8, life: .5 }); },
   // Lightning behind the clouds: one soft swell, not a flicker.
   sky() { light(.55, .06, .9, .9, [.55, .75, .85], .7); light(.85, .25, .5, .6, [.55, .75, .85], .5); },
   light, addFlash(p) { flash = Math.max(flash, p); }, shake(p) { shake = Math.max(shake, p); },
@@ -387,6 +393,7 @@ function frame(now) {
     gl.disable(gl.SCISSOR_TEST); flyers.length = 0; V.set(held); nv = hn;
   }
   flushSprites();
+  if (S.weather && !N && theme?.air[0] !== S.weather) { air(WEATHER[S.weather], false); flushSprites(); }
   if (theme) { air(theme, false); flushSprites(); }
 
   // ---- banner
@@ -422,6 +429,7 @@ function frame(now) {
   if (!started) { started = true; document.documentElement.classList.add('on'); }
 }
 // ---------------------------------------------------------------- holidays
+const WEATHER = { snow: { air: ['snow', 130, .16, .6, 3.2, [[1, 1, 1]], 0] } };
 const KIND = { snow: 7, heart: 9, confetti: 10, bat: 11, clover: 12, leaf: 13 }, rnd = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
 // Everything in the air is a pure function of the clock: flake i falls on its own endless lane.
 function air(h, front) {
@@ -432,7 +440,7 @@ function air(h, front) {
     const px = (x * 1.08 - .04) * W, py = y0 + (y * 1.08 - .04) * hh, s = size * dpr * z * (L.stacked ? .8 : 1), c = cols[i % cols.length], turn = time * (rnd(i, 5) - .5) * 5 + i;
     const edge = Math.min(1, y * 9, (1 - y) * 9), a = (front ? .72 : .9) * edge;
     if (ty === 10 || ty === 13) sprite(px, py, s, s * (ty === 13 ? .8 : .55) * (.25 + .75 * Math.abs(Math.cos(turn * 1.3))), turn, c, a, ty);
-    else if (ty === 11) sprite(px, py + Math.sin(time * 2 + i) * s, s, s * (.45 + .55 * Math.abs(Math.sin(time * 9 + i))), 0, c, a, ty);
+    else if (ty === 11) sprite(px, py + Math.sin(time * 2 + i) * s, s, s * (.55 + .45 * Math.abs(Math.sin(time * 7 + i))), 0, c, a, ty);
     else sprite(px, py, s, s, ty === 7 ? 0 : Math.sin(time * 1.2 + i) * .4, c, a, ty);
   }
 }

@@ -33,7 +33,7 @@ export const SCENES = [
     cue: cues([[2.6, (fx) => fx.sky()], [5.2, (fx) => fx.boom(.40, .60, .7, true)], [7.9, (fx) => fx.sky()], [8.8, (fx) => fx.boom(.13, .74, .8, true)]]),
     run(fx, t, dt) { this.cue.run(t, fx); if (t > 1) this.rifles(fx, dt); embers(fx, dt, 12, .08, .55, .62, .9); if (R() < dt * 1.6) fx.puff(.17, .76, 14, [.20, .17, .14], .4, 5, .01, -.05, 14); } }),
 
-  scene({ id: 'site', name: 'Bomb site', secs: 11.2, clock: 11, pan: [.20, .22], p: [.5, 0, 0, 0], grade: [1, .98, .94], smoke: [.93, .80, .58], on: [1, .97, .90],
+  scene({ id: 'site', name: 'Bomb site', secs: 11.2, clock: 11, fy: .60, pan: [.20, .22], p: [.5, 0, 0, 0], grade: [1, .98, .94], smoke: [.93, .80, .58], on: [1, .97, .90],
     beep: 0,
     enter() { this.beep = .4; this.done = false; },
     run(fx, t, dt) {
@@ -42,4 +42,11 @@ export const SCENES = [
       if (this.beep <= 0 && left > .3) { this.beep = Math.max(.34, left * .13); fx.light(.243, .705, .10, 1.5, [1, .10, .06], .2); fx.glow(.243, .704, 30, [1, .12, .08], .95, .2); fx.glow(.243, .704, 90, [1, .1, .06], .28, .22); }
       dust(fx, dt, 1.6, .3, .7, .78, [.86, .70, .46], .2); embers(fx, dt, 3, 0, 1, .6, 1);
       if (left <= .15 && !this.done) { this.done = true; fx.boom(.20, .68, 1.7); fx.bang(.20, .68); } } }),
+
+  scene({ id: 'breach', name: 'Warehouse breach', secs: 11, fy: .52, pan: [.17, .82], p: [1.0, .25, 0, 0], grade: [1.05, 1.02, .98], smoke: [.62, .58, .52], on: [.86, .83, .78],
+    ct: guns([[.2135, .405, -.42, .9], [.321, .4745, -.02, .9], [.381, .495, .02, .7]], 1.5),
+    tt: guns([[.674, .542, P, .75], [.786, .529, P, .95]], 1.5),
+    cue: cues([[4.4, (fx) => { fx.puff(.47, .62, 30, [.5, .48, .44], .5, 2, 0, -.02); fx.bang(.47, .60); }]]),
+    run(fx, t, dt) { this.cue.run(t, fx); if (t > .9 && (t < 4.3 || t > 6.2)) { this.ct(fx, dt); this.tt(fx, dt); }
+      if (R() < dt * 2.4) fx.puff(.45 + R() * .2, .66, 34, [.50, .47, .43], .24, 5, (R() - .5) * .02, -.03, 22); embers(fx, dt, 4, .3, .8, .4, .8); } }),
 ];

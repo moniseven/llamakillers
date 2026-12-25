@@ -39,7 +39,7 @@ vec3 scene(sampler2D tx,sampler2D mk,vec4 f,vec4 p,vec3 grade,vec3 sm,vec2 u){
   float d=texture2D(mk,q).r;d=texture2D(mk,q+par*(d-.35)).r;
   vec2 o=q+par*(d-.35)+shake;
   // Heat haze low over the ground, far things only.
-  o.x+=sin(o.y*140.+t*5.)*.0007*p.y*(1.-d)*smoothstep(.35,.7,u.y);
+  o.x+=sin(o.y*140.+t*5.)*.0007*p.y*(1.-p.z)*(1.-d)*smoothstep(.35,.7,u.y);
   vec3 c=texture2D(tx,o).rgb;
   // Painted fire flickers: warm bright pixels breathe with a drifting noise.
   float warm=smoothstep(.12,.42,c.r-c.b)*smoothstep(.45,.9,c.r);

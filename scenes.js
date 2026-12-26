@@ -55,6 +55,14 @@ export const SCENES = [
     cue: cues([[2.2, far(.33, .24)], [4.6, far(.66, .20)], [6.7, far(.31, .28)]]),
     run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.2, -.02, .3, .88, [.72, .60, .42]); embers(fx, dt, 5, 0, 1, .7, 1); } }),
 
+  // ---- film: the camp as a vector display draws it (tools/blender/wire). Two clips, the camp (`back`) and
+  // the man, so he can stand in front of the banner as he does at home. `ink` turns every live effect green.
+  scene({ id: 'wire3d', film: 1, back: 1, solid: [672, 8, 656, 1132], frame: [-160, -190, 2320, 1350], ink: [.34, 1, .42], name: 'Wireframe', secs: 14, pan: [.5, .5], p: [0, 0, 0, 0], grade: [1, 1, 1], smoke: [.1, .3, .15], on: [1, 1, 1],
+    // Beats on the film's seven-second clock: the tank answers twice, blasts open out on the hills.
+    beat: beats([[.9, (fx) => fx.wire(.88, .59, .9)], [2.1, (fx) => { const g = fx.at('gun'); if (seen(g)) fx.shot(g[0], g[1], -.16, 2.0, 1.8); }], [2.5, (fx) => fx.wire(.80, .57, 1.3)], [4.0, (fx) => fx.wire(.10, .56, 1)], [5.3, (fx) => { const g = fx.at('gun'); if (seen(g)) fx.shot(g[0], g[1], -.20, 2.0, 1.8); }], [5.8, (fx) => fx.wire(.93, .63, .8)]]),
+    men: crews([['s2', -.35, .55], ['s3', -2.75, .55], ['s4', -2.9, .55]], 2.6), aa: guns([[.17, .66, -1.15, .7], [.84, .66, -2.0, .7]], 2.8),
+    run(fx, t, dt) { this.beat(fx); if (t > 1) { this.men(fx, dt); this.aa(fx, dt); } } }),
+
   scene({ id: 'armor', pose: 'ready', name: 'Tank duel', secs: 11, pan: [.27, .80], p: [.7, 1.4, 0, 0], grade: [1, .97, .93], smoke: [.78, .64, .46], on: [1, .95, .87],
     cue: cues([
       [1.6, (fx) => fx.shell(.450, .455, -.32)], [2.0, (fx) => fx.boom(.93, .40, .9)],

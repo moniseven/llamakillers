@@ -12,6 +12,7 @@ const dust = (fx, dt, rate, u0, u1, v, c, a = .2) => { if (R() < rate * dt) fx.p
 const scene = (o) => ({ enter() { this.cue?.clear(); }, ...o });
 // Shellfire beyond the horizon: a glow in the haze and a rumble.
 const far = (u, v) => (fx) => { fx.light(u, v, .28, .5, [1, .6, .3], .6); fx.glow(u, v, 55, [1, .58, .28], .45, .5); fx.shake(.22); };
+const dim = (u, v) => (fx) => { fx.light(u, v, .15, .16, [1, .6, .3], .7); fx.glow(u, v, 46, [1, .58, .28], .22, .6); fx.shake(.12); };   // the same by day, against a bright sky
 
 // Film scenes: beats are cues on the film's own clock, so a gun flashes on the very frame its barrel
 // kicks, every time the loop comes round. fx.at(name) = [u, v, metres away], measured in Blender.
@@ -23,9 +24,13 @@ const crews = (list, gap = 1.6) => { const g = list.map(() => ({ n: 0, w: R() * 
 const from = (fx, dt, rate, a, fn) => { if (R() < rate * dt) { const p = fx.at(a); if (seen(p)) fn(p); } };
 
 export const SCENES = [
-  scene({ id: 'camp', name: 'Base camp', secs: 9, pan: [.16, .20], p: [.55, .5, 0, 0], grade: [1, 1, 1], smoke: [.90, .78, .56], on: [1, 1, 1],
-    cue: cues([[2.2, far(.33, .24)], [4.6, far(.66, .20)], [6.7, far(.31, .28)]]),
-    run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.2, -.02, .3, .88, [.72, .60, .42]); embers(fx, dt, 5, 0, 1, .7, 1); } }),
+  // Everybody starts here: the camp and the llama as one real place, built to scale in Blender (tools/blender/hero).
+  // frame = what the picture covers and solid = where he is, both in the base picture's units; far = how near the
+  // helicopter is in the depth picture, so its live rotor passes behind whatever stands in front of it.
+  scene({ id: 'hero3d', film: 1, solid: [672, 8, 656, 1132.8], frame: [-160, -190, 2320, 1350], far: .32, name: 'Home base', secs: 12, pan: [.5, .5], p: [.10, 0, 0, 0], grade: [1, 1, 1], smoke: [.93, .80, .62], on: [1, 1, 1],
+    blade: [.50, .40, .29], rotors: [[.6747, .5835, 193, 9, 4, 1.7], [.8201, .5755, 20, 36, 4, 1.4]],
+    cue: cues([[3.1, dim(.30, .44)], [6.4, dim(.64, .45)], [9.3, dim(.27, .44)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.1, .02, .34, .80, [.80, .64, .45], .16); dust(fx, dt, 1.6, .56, .68, .72, [.84, .68, .49], .16); embers(fx, dt, 2.5, 0, 1, .7, 1); } }),
 
   // The Christmas truce: nobody shoots tonight. Shown only while the Christmas theme is on.
   scene({ id: 'xmas', only: 'xmas', pose: 'thumbs', name: 'Christmas truce', secs: 13, fy: .52, pan: [.18, .82], p: [.12, 0, 0, 0], grade: [1.08, 1.06, 1.04], smoke: [.42, .48, .62], on: [.80, .82, .92],
@@ -45,6 +50,10 @@ export const SCENES = [
       if (t % 5 > 3.6 && R() < dt * 9) { const w = fx.at('tailC'); fx.rocket(w[0], w[1], .10 * (R() - .5), 0, .35, .7); }
       for (const n of ['tipA', 'tipC']) from(fx, dt, 16, n, ([u, v]) => fx.puff(u, v, 3.5, [1, .97, .92], .35, .9, (.5 - u) * .10, -.03, 7));
       from(fx, dt, 7, 'tailA', ([u, v]) => fx.glow(u, v, 24, [1, .62, .28], .22, .12)); from(fx, dt, 7, 'tailC', ([u, v]) => fx.glow(u, v, 20, [1, .62, .28], .22, .12)); } }),
+
+  scene({ id: 'camp', name: 'Base camp', secs: 9, pan: [.16, .20], p: [.55, .5, 0, 0], grade: [1, 1, 1], smoke: [.90, .78, .56], on: [1, 1, 1],
+    cue: cues([[2.2, far(.33, .24)], [4.6, far(.66, .20)], [6.7, far(.31, .28)]]),
+    run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.2, -.02, .3, .88, [.72, .60, .42]); embers(fx, dt, 5, 0, 1, .7, 1); } }),
 
   scene({ id: 'armor', pose: 'ready', name: 'Tank duel', secs: 11, pan: [.27, .80], p: [.7, 1.4, 0, 0], grade: [1, .97, .93], smoke: [.78, .64, .46], on: [1, .95, .87],
     cue: cues([

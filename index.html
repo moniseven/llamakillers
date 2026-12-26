@@ -13,13 +13,14 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="preload" as="image" href="img/poster.webp" media="(min-aspect-ratio: 28/25)">
+<link rel="preload" as="image" href="img/poster3d.webp" media="(min-aspect-ratio: 28/25)">
+<link rel="preload" as="image" href="img/poster3d-tall.webp" media="(max-aspect-ratio: 28/25)">
 <style>
   :root { --olive: #2f3325; --brass: #d8b66a; --bone: #efe4c6; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--olive); color: var(--bone); }
   h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  /* The poster is your original picture: it shows first, and stays if the page cannot animate. */
+  /* The poster is the opening scene's first moment, one picture for wide windows and one for phones: it shows first, and stays if the page cannot animate. */
   #poster { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transition: opacity .6s; }
   #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s; cursor: url("img/aim.svg") 16 16, crosshair; touch-action: manipulation; }
   .on #stage { opacity: 1; } .on #poster { opacity: 0; }
@@ -42,12 +43,12 @@
   button:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; border-radius: 4px; }
   #hud .plate.p { padding: 0; display: flex; align-items: center; }
   #party { width: auto; padding: 0 4px 0 14px; font: inherit; } #party:empty { display: none; }
-  @media (max-aspect-ratio: 28/25) { #poster { object-fit: contain; object-position: 50% 30%; } #hud .plate { background: rgb(33 36 26 / .88); } }
+  @media (max-aspect-ratio: 28/25) { #hud .plate { background: rgb(33 36 26 / .88); } }
 </style>
 </head>
 <body>
 <h1>Llama Killers</h1>
-<img id="poster" src="img/poster.webp" alt="A muscular llama in a green beret, aviators and camouflage gear stands with his arms crossed in a desert army camp, under the title Llama Killers.">
+<picture><source srcset="img/poster3d-tall.webp" media="(max-aspect-ratio: 28/25)"><img id="poster" src="img/poster3d.webp" alt="A muscular llama in a green beret, aviators and camouflage gear stands with his arms crossed between sandbags in a dusty desert army camp, a tank and a truck behind him, under the title Llama Killers."></picture>
 <canvas id="stage" aria-hidden="true"></canvas>
 <div id="hud">
   <div class="plate"><div id="name"></div><div id="track"><div id="bar"></div></div><nav id="rounds" aria-label="Battle scenes"></nav></div>

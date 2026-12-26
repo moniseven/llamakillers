@@ -13,6 +13,9 @@
 // Six scenes are films: modelled and rendered in Blender (tools/blender), looped, and used as the
 // plate. Everything live still goes on top; see "films" below for how it keeps up with a moving camera.
 //
+// The opening scene is the odd one out: there he is not a cut-out but a model, rendered in Blender at true
+// size in the same light as the camp behind him. See "in the round" below.
+//
 // If WebGL is missing, or the visitor prefers reduced motion, the poster image underneath stays.
 import { SCENES } from './scenes.js';
 import { HOLIDAYS, today } from './holidays.js';
@@ -135,6 +138,26 @@ void main(){
   float a=c.a;if(cut.x>0.){float e=fbm(q0*.011+3.),x=cut.x*.86-.02;float m=smoothstep(x-.02,x+.02,e);a*=cut.y>0.?1.-m:m;r+=vec3(1.5,.58,.13)*exp(-pow((e-x)*38.,2.))*step(.02,cut.x)*step(cut.x,.98);}
   gl_FragColor=vec4(r*a,a);}`;
 
+// The modelled llama. Breath, glance, wind and the picture in his glasses are in the film already, so this only
+// adds what the page knows and the film cannot: the pointer, the battle's light and the burn between scenes.
+// A film has no transparency that every browser agrees on, so colour sits in its left half and "how solid" in
+// its right half. A still (pk = 0) carries its own. hx, hy: where the head has gone since the first frame.
+const SOLID_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx;uniform vec4 src,box,hx,hy;uniform float pk,fl,fr,flash;uniform vec2 look;uniform vec3 tint,fcl,fcr,cut;
+${NOISE}
+void main(){
+  vec2 q=src.xy+uv*src.zw;vec2 q0=q;
+  float hw=smoothstep(440.,300.,q.y),an=look.x*.022*hw;vec2 pv=vec2(1000.,430.),v=q-pv;
+  q=pv+vec2(v.x*cos(an)-v.y*sin(an),v.x*sin(an)+v.y*cos(an))-look*vec2(3.,2.)*hw;
+  vec2 d=q-vec2(1000.,190.);vec4 m=vec4(d,1.,sqrt(max(0.,1.-d.x*d.x*.0001)));   // the last one: a head is round, its front moves most
+  q=vec2(1000.,190.)+vec2(dot(hx,m),dot(hy,m));
+  vec2 s=(q-box.xy)/box.zw;if(s.x<0.||s.x>1.||s.y<0.||s.y>1.)discard;
+  vec4 c;if(pk>.5){float x=clamp(s.x,.001,.999)*.5;c=vec4(texture2D(tx,vec2(x,s.y)).rgb,smoothstep(.03,.97,texture2D(tx,vec2(x+.5,s.y)).r));}else c=texture2D(tx,s);
+  if(c.a<.004)discard;
+  float x=(q0.x-1000.)/300.,a=c.a;
+  vec3 r=c.rgb*tint+(c.rgb*1.25+.03)*(fcl*fl*smoothstep(.35,-1.,x)+fcr*fr*smoothstep(-.35,1.,x))+c.rgb*flash*.8;
+  if(cut.x>0.){float e=fbm(q0*.011+3.),w=cut.x*.86-.02,k=smoothstep(w-.02,w+.02,e);a*=cut.y>0.?1.-k:k;r+=vec3(1.5,.58,.13)*exp(-pow((e-w)*38.,2.))*step(.02,cut.x)*step(cut.x,.98);}
+  gl_FragColor=vec4(r*a,a);}`;
+
 // A flying cut-out (the helicopters): tilt and mirror in the vertex stage, haze by distance.
 const FLY_VS = `attribute vec2 p;uniform vec4 rect;uniform vec2 res,rs;varying vec2 uv;void main(){uv=vec2(rs.y>0.?1.-p.x:p.x,p.y);vec2 q=(p-.5)*rect.zw;float a=rs.x;
 q=vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a))+rect.xy;gl_Position=vec4(q/res*vec2(2,-2)+vec2(-1,1),0,1);}`;
@@ -142,7 +165,7 @@ const FLY_FS = `precision highp float;varying vec2 uv;uniform sampler2D tx;unifo
 
 const SPR_VS = `attribute vec2 p,q;attribute vec4 c;attribute float k;uniform vec2 res;varying vec2 v;varying vec4 col;varying float ty;
 void main(){v=q;col=c;ty=k;gl_Position=vec4(p/res*vec2(2,-2)+vec2(-1,1),0,1);}`;
-const SPR_FS = `precision highp float;varying vec2 v;varying vec4 col;varying float ty;
+const SPR_FS = `precision highp float;varying vec2 v;varying vec4 col;varying float ty;uniform sampler2D mk;uniform vec4 oc;uniform float far;
 ${NOISE}
 void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
   if(ty<.5){a=exp(-d*d*4.5)*smoothstep(1.,.7,d);}                                      // glow
@@ -160,6 +183,7 @@ void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
   else if(ty>12.5){float w=.52*(1.-v.x*v.x)*(1.-.18*abs(sin(v.x*12.)));a=smoothstep(w,w-.08,abs(v.y));c*=.85+.3*smoothstep(.06,.0,abs(v.y));add=0.;}   // leaf
   else {float s=n(v*3.+col.a*9.);float hole=smoothstep(.30,.24,d+(s-.5)*.10);float rim=smoothstep(.62,.30,d+(s-.5)*.3);
     a=max(hole*.96,rim*.55);c=mix(vec3(.62,.55,.42)*(.7+s*.6),vec3(.03,.028,.02),hole);add=0.;}                        // bullet hole
+  if(far>0.&&ty>4.5&&ty<6.5)a*=smoothstep(far+.08,far,texture2D(mk,oc.xy+gl_FragCoord.xy*oc.zw).r);   // a parked helicopter's rotor turns behind the truck in front of it
   a*=col.a;gl_FragColor=vec4(c*a,a*(1.-add));}`;
 
 // ---------------------------------------------------------------- plumbing
@@ -212,7 +236,7 @@ function layout() {
     const s = Math.min(W / BW, H * 1.28 / 1125), bx = (W - BW * s) / 2;
     L.by = BANNER_H * s;
     L.banner = [{ r: [bx, 0, BW * s, L.by], s: [0, 0, BW, BANNER_H], wide: bx > 1 }];
-    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5 + (theme ? 62 * s : 0), sl = Math.max(s, (H - top) / LL.h);
+    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5 + (theme ? (theme.drop || 62) * s : 0), sl = Math.max(s, (H - top) / LL.h);
     L.llama = [W / 2 - (1000 - LL.x) * sl, top, LL.w * sl, LL.h * sl];
   }
   L.plate = [0, L.by - 12 * dpr, W, H - L.by + 12 * dpr];
@@ -221,6 +245,12 @@ function layout() {
 // Which part of a painting is on screen: cover-fit, a slow push in, and on narrow screens a pan
 // from one side of the action to the other (he hides the middle anyway).
 function fit(i, tt) {
+  if (SCENES[i].frame) {
+    // He really stands in this picture, so it is hung on him, not on the window: same scale, same ground, his own shadow.
+    const [x, y, fw, fh] = SCENES[i].frame, l = L.llama, us = l[2] / LL.w; let q = 1 / (1.004 + .022 * tt / SCENES[i].secs), w = L.plate[2] / us / fw * q, h = L.plate[3] / us / fh * q; const c = Math.max(1, w / .98, h / .98); w /= c; h /= c; q /= c;
+    const u0 = (1000 - x) / fw, v0 = (760 - y) / fh;      // the push in is towards his belt, at the camera's own height
+    return [clamp(u0 - (l[0] + (1000 - LL.x) * us - L.plate[0]) / us / fw * q, .008, .992 - w), clamp(v0 - (l[1] + (760 - LL.y) * us - L.plate[1]) / us / fh * q, .008, .992 - h), w, h];
+  }
   const S = SCENES[i], tx = tex[S.id], ar = tx.w / tx.h, z = 1.07 + .05 * tt / S.secs;
   let w = 1, h = 1; if (L.asp > ar) h = ar / L.asp; else w = L.asp / ar;
   w /= z; h /= z;
@@ -286,8 +316,12 @@ const reset = () => { parts.length = 0; lights.length = 0; holes.length = 0; };
 const busy = {};
 const get = (n) => tex[n] ? Promise.resolve() : (busy[n] ||= loadTex(`img/${n}.webp`).then((t) => { tex[n] = t; delete busy[n]; }, (e) => { delete busy[n]; throw e; }));
 const poseOf = (i) => 'pose-' + (SCENES[i].pose || 'arms');
-const files = (i) => [SCENES[i].id, SCENES[i].id + '-m', poseOf(i), ...(SCENES[i].extra || [])];
-const ready = (i) => files(i).every((n) => tex[n]);
+// ---- in the round: the modelled llama comes with his beret, or bareheaded with a modelled hat for the holiday.
+const hatOf = (S, h) => S.id + h.hat[0].slice(3);        // hat-santa -> hero3d-santa
+const clipOf = (S, h = theme) => S.solid && h ? S.id + '-bare' : S.id;
+const manOf = (i, h = theme) => SCENES[i].solid ? (h ? [SCENES[i].id + '-bare', hatOf(SCENES[i], h)] : [SCENES[i].id + '-llama']) : [poseOf(i)];
+const files = (i, h = theme) => [SCENES[i].id, SCENES[i].id + '-m', ...manOf(i, h), ...(SCENES[i].extra || [])];
+const ready = (i) => files(i).every((n) => tex[n]) && !(SCENES[i].solid && !SCENES[i].at);
 const load = (i) => Promise.all([...files(i).map(get), track(SCENES[i])]);
 // ---------------------------------------------------------------- films
 // A film scene is a painted scene first: its first frame is an ordinary plate, so there is always a
@@ -296,11 +330,11 @@ const load = (i) => Promise.all([...files(i).map(get), track(SCENES[i])]);
 // the network again, and leaving the scene can truly free it. At most three exist at a time.
 const films = {}, still = navigator.connection?.saveData;
 // Where the muzzles, engines and wheels are at every moment of the loop, measured in Blender.
-const track = async (S) => { if (S.film && !S.at) S.at = await fetch(`vid/${S.id}.json`).then((r) => r.json()).catch(() => null); };
+const track = async (S) => { if (S.film && !S.at) S.at = await fetch(`vid/${S.id}.json`).then((r) => r.json()).catch((e) => { if (S.solid) throw e; return null; }); };   // without it a hat has no place to sit
 function film(S, from = 0) {
-  if (!S.film || still || films[S.id]) return;
-  const f = films[S.id] = { live: false, t: 0, off: new AbortController() };
-  fetch(`vid/${S.id}.mp4`, { signal: f.off.signal }).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => {
+  const id = clipOf(S); if (!S.film || still || films[id]) return;
+  const f = films[id] = { live: false, t: 0, off: new AbortController() };
+  fetch(`vid/${id}.mp4`, { signal: f.off.signal }).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => {
     if (f.gone) return;
     const v = f.v = document.createElement('video'); f.url = URL.createObjectURL(b.type === 'video/mp4' ? b : new Blob([b], { type: 'video/mp4' }));
     v.muted = v.loop = v.playsInline = true; v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.preload = 'auto'; v.disableRemotePlayback = true; v.src = f.url; if (from) v.currentTime = from;
@@ -313,7 +347,7 @@ function film(S, from = 0) {
 function roll() {
   for (const id in films) {
     const f = films[id], v = f.v; if (!v) continue;
-    const on = !paused && !document.hidden && (SCENES[cur].id === id || (next >= 0 && SCENES[next].id === id));
+    const on = !paused && !document.hidden && (clipOf(SCENES[cur]) === id || (next >= 0 && clipOf(SCENES[next]) === id));
     if (on && v.paused) v.play().catch(() => {}); else if (!on && !v.paused) v.pause();
   }
 }
@@ -327,18 +361,23 @@ function develop() {                                  // new picture from the de
     gl.bindTexture(gl.TEXTURE_2D, f.tex.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); f.live = true; f.t = f.next;
   }
 }
-const plate = (S) => films[S.id]?.live ? films[S.id].tex : tex[S.id];
+const plate = (S) => !S.solid && films[S.id]?.live ? films[S.id].tex : tex[S.id];
 // For the choreography: the film's clock (null while only the still shows) and a point that moves with it.
-FX.clock = () => { const f = films[SCENES[cur].id]; return f?.live ? f.t : null; };
+FX.clock = () => { const f = films[clipOf(SCENES[cur])]; return f?.live ? f.t : null; };
 FX.at = (name) => {
   const S = SCENES[cur], a = S.at?.at[name]; if (!a) return [-9, -9, 9];
   const n = S.at.n, x = ((FX.clock() ?? 0) / S.at.d % 1) * n, i = x | 0, f = x - i, j = i % n * 3, m = (i + 1) % n * 3;
   return [mix(a[j], a[m], f), mix(a[j + 1], a[m + 1], f), mix(a[j + 2], a[m + 2], f)];
 };
+// How the head has moved since the first frame, at the very frame on screen (no guessing between frames: the picture does not either).
+const ONE = [1, 1, 1], STILL = [[1, 0, 0, 0], [0, 1, 0, 0]];
+function headAt(S) {
+  const f = films[clipOf(S)]; if (!f?.live) return STILL; const o = Math.floor(f.t / S.at.d * S.at.n + .5) % S.at.n * 8, a = S.at.head; return [a.slice(o, o + 4), a.slice(o + 4, o + 8)];
+}
 function tidy() {
   const keep = new Set(['banner', 'heli', theme?.hat[0], ...files(cur), ...files((cur + 1) % SCENES.length), ...files((cur + 2) % SCENES.length), ...(next >= 0 ? files(next) : []), ...(want >= 0 ? files(want) : [])]);
   for (const n in tex) if (!keep.has(n)) { gl.deleteTexture(tex[n].t); delete tex[n]; }
-  for (const id in films) if (![cur, (cur + 1) % SCENES.length, next, want].some((i) => SCENES[i]?.id === id)) cut(id);
+  for (const id in films) if (![cur, (cur + 1) % SCENES.length, next, want].some((i) => SCENES[i] && clipOf(SCENES[i]) === id)) cut(id);
 }
 let want = -1, theme = null;
 function go(i) {
@@ -346,7 +385,7 @@ function go(i) {
   if (i === cur && next < 0 || next >= 0) return;
   if (!ready(i)) { want = i; load(i).then(() => { if (want === i) go(i); }, () => { if (want === i) want = -1; }); return; }
   next = i; k = 0; SCENES[i].seed = R() * 50; mark(i);
-  const f = films[SCENES[i].id]; if (f?.v && !f.live) f.v.currentTime = 0; film(SCENES[i]); roll();
+  const f = films[clipOf(SCENES[i])]; if (f?.v && !f.live) f.v.currentTime = 0; film(SCENES[i]); roll();
 }
 // Fetch what comes next, the nearest first.
 const ahead = async () => { const a = (cur + 1) % SCENES.length; await load(a); film(SCENES[a]); await load((cur + 2) % SCENES.length); };
@@ -372,6 +411,7 @@ function flushSprites(free) {
   if (!nv) return; const p = P.spr; gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferData(gl.ARRAY_BUFFER, V.subarray(0, nv * 9), gl.DYNAMIC_DRAW);
   for (const [n, c, o] of [['p', 2, 0], ['q', 2, 2], ['c', 4, 4], ['k', 1, 8]]) { gl.enableVertexAttribArray(p.a[n]); gl.vertexAttribPointer(p.a[n], c, gl.FLOAT, false, 36, o * 4); }
   gl.uniform2f(p.u.res, W, H);
+  const S = SCENES[cur]; gl.uniform1f(p.u.far, S.far && !free ? S.far : 0); bindTex(p.u.mk, 0, tex[S.id + '-m']); gl.uniform4f(p.u.oc, fitNow[0] - L.plate[0] / L.plate[2] * fitNow[2], fitNow[1] + (H - L.plate[1]) / L.plate[3] * fitNow[3], fitNow[2] / L.plate[2], -fitNow[3] / L.plate[3]);
   // Nothing may be drawn above the banner's lower edge: the battle stays in its frame.
   if (!free) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, W, Math.max(1, H - L.plate[1])); }
   gl.drawArrays(gl.TRIANGLES, 0, nv); gl.disable(gl.SCISSOR_TEST); nv = 0;
@@ -411,8 +451,8 @@ function frame(now) {
     // Spinning blades seen edge-on: each one is a line from the hub round a flat ellipse, drawn
     // three times a little apart for motion blur.
     const [cx, cy] = toPx(fitNow, ru, rv), X = rx * un, Y = ry * un, fa = 1 - k / .3;
-    sprite(cx, cy, X, Y, 0, [.10, .12, .11], .20 * fa, 6);
-    for (let b = 0; b < n; b++) for (let g = 0; g < 3; g++) { const a = time * 21 + b * 6.2832 / n - g * .09, ex = Math.cos(a) * X, ey = Math.sin(a) * Y, l = Math.hypot(ex, ey) / 2; sprite(cx + ex / 2, cy + ey / 2, l, w * un * (.7 + .5 * Math.abs(Math.sin(a))), Math.atan2(ey, ex), [.07, .08, .07], (.5 - g * .15) * fa, 5); }
+    const far = S.blade; sprite(cx, cy, X, Y, 0, far || [.10, .12, .11], .20 * fa, 6);
+    for (let b = 0; b < n; b++) for (let g = 0; g < 3; g++) { const a = time * 21 + b * 6.2832 / n - g * .09, ex = Math.cos(a) * X, ey = Math.sin(a) * Y, l = Math.hypot(ex, ey) / 2; sprite(cx + ex / 2, cy + ey / 2, l, w * un * (.7 + .5 * Math.abs(Math.sin(a))), Math.atan2(ey, ex), far || [.07, .08, .07], (.5 - g * .15) * fa, 5); }
   }
   // ---- lights: the six strongest go to the plate, everything adds up for the llama
   let fl = 0, fr = 0; const cl = [0, 0, 0], cr = [0, 0, 0]; LT.fill(0); LC.fill(0);
@@ -477,7 +517,7 @@ function frame(now) {
   if (theme) holidayBack(theme);
   // ---- llama: the body of this scene, the body of the next while it burns in, and the hat
   const r = [...L.llama]; r[0] += look.x * 5 * dpr; r[1] += look.y * 2 * dpr + 2 * dpr;
-  const us = r[2] / LL.w, e = N ? ease(k) : 0, change = N && poseOf(cur) !== poseOf(next);
+  const us = r[2] / LL.w, e = N ? ease(k) : 0, change = N && manOf(cur)[0] !== manOf(next)[0];
   const body = (t, box, cx, keep, glass) => {
     p = P.llama; quad(p, [r[0] + (box[0] - LL.x) * us, r[1] + (box[1] - LL.y) * us, box[2] * us, box[3] * us]);
     bindTex(p.u.tx, 0, t); bindTex(p.u.ta, 1, plate(S)); bindTex(p.u.tb, 2, plate(B)); gl.uniform4f(p.u.box, ...box); gl.uniform3f(p.u.cut, cx, keep, glass);
@@ -486,8 +526,16 @@ function frame(now) {
     gl.uniform3f(p.u.tint, mix(S.on[0], B.on[0], e), mix(S.on[1], B.on[1], e), mix(S.on[2], B.on[2], e)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   const full = [LL.x, LL.y, LL.w, LL.h];
-  body(tex[poseOf(cur)], full, change ? e : 0, 0, 1); if (change) body(tex[poseOf(next)], full, e, 1, 1);
-  if (theme && tex[theme.hat[0]]) body(tex[theme.hat[0]], theme.hat.slice(1), 0, 0, 0);
+  // The modelled one. src is the piece of the picture to draw, box where the texture lies, h the head's movement.
+  const solid = (T, pk, src, box, hd, cx, keep) => {
+    p = P.solid; quad(p, [r[0] + (src[0] - LL.x) * us, r[1] + (src[1] - LL.y) * us, src[2] * us, src[3] * us]); bindTex(p.u.tx, 0, T); gl.uniform1f(p.u.pk, pk); gl.uniform4f(p.u.src, ...src); gl.uniform4f(p.u.box, ...box); gl.uniform4f(p.u.hx, ...hd[0]); gl.uniform4f(p.u.hy, ...hd[1]);
+    gl.uniform3f(p.u.cut, cx, keep, 0); gl.uniform1f(p.u.fl, Math.min(fl, 1.3)); gl.uniform1f(p.u.fr, Math.min(fr, 1.3)); gl.uniform1f(p.u.flash, blind + flash); gl.uniform2f(p.u.look, look.x, look.y); gl.uniform3fv(p.u.fcl, cl); gl.uniform3fv(p.u.fcr, cr); gl.uniform3f(p.u.tint, ...ONE); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  const man = (i, cx, keep) => { const M = SCENES[i]; if (!M.solid) return body(tex[poseOf(i)], full, cx, keep, 1); const f = films[clipOf(M)], T = f?.live ? f.tex : tex[manOf(i)[0]]; solid(T, f?.live ? 1 : 0, M.solid, M.solid, STILL, cx, keep); };
+  const hat = (i, cx, keep) => { const M = SCENES[i]; if (!M.solid) return body(tex[theme.hat[0]], theme.hat.slice(1), cx, keep, 0); const b = M.at.hats[theme.hat[0].slice(4)]; solid(tex[hatOf(M, theme)], 0, [b[0] - 30, b[1] - 30, b[2] + 60, b[3] + 60], b, headAt(M), cx, keep); };
+  man(cur, change ? e : 0, 0); if (change) man(next, e, 1);
+  // The same painted hat carries over from pose to pose; between model and painting the hats burn like the rest of him.
+  if (theme) { const swap = N && !!S.solid !== !!N.solid; hat(cur, swap ? e : 0, 0); if (swap) hat(next, e, 1); }
   if (theme) { air(theme, true); flushSprites(true); }
 
   if (S.clock && next < 0) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
@@ -526,7 +574,10 @@ function holidaySky(h, dt) {                          // fireworks behind the ba
   for (let i = 0; i < 34; i++) { const a = i / 34 * 6.283 + R() * .1, q = (.10 + R() * .05) * z * (i % 2 ? 1 : .6); add({ ty: 0, u, v, s: 3.2, c, a: 1, life: 1.1 + R() * .7, vx: Math.cos(a) * q, vy: Math.sin(a) * q * 1.78, g: .06, drag: 1.4 }); }
 }
 async function dress(h) {
-  if (h) await get(h.hat[0]); theme = h; layout(); $('party').textContent = h ? h.name : 'No holiday'; tidy();
+  // Everything he will wear must be here before he changes, also if the scene moves on while we wait.
+  const need = () => [...(h ? [h.hat[0]] : []), ...files(cur, h), ...(next >= 0 ? files(next, h) : [])].filter((n) => !tex[n]);
+  while (need().length) await Promise.all(need().map(get));
+  theme = h; layout(); $('party').textContent = h ? h.name : 'No holiday'; tidy(); if (started) { film(SCENES[cur]); roll(); }
 }
 
 // ---------------------------------------------------------------- input
@@ -549,17 +600,16 @@ addEventListener('pointerdown', roll);              // a browser that refused to
 
 // ---------------------------------------------------------------- start
 async function start() {
-  P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), spr: program(SPR_VS, SPR_FS), fly: program(FLY_VS, FLY_FS) };
+  P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), solid: program(QUAD_VS, SOLID_FS), spr: program(SPR_VS, SPR_FS), fly: program(FLY_VS, FLY_FS) };
   qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); sb = gl.createBuffer();
   const q = new URLSearchParams(location.search), hq = q.get('holiday');
   const h = hq ? HOLIDAYS.find((x) => x.id === hq) || null : today();
   for (let i = SCENES.length - 1; i >= 0; i--) if (SCENES[i].only && SCENES[i].only !== h?.id && q.get('scene') !== SCENES[i].id) SCENES.splice(i, 1);
-  cur = SCENES.findIndex((s) => s.id === (q.get('scene') || h?.first)); if (cur < 0) cur = 0;
-  await Promise.all([get('banner'), get('heli'), load(cur)]);
+  cur = SCENES.findIndex((s) => s.id === q.get('scene')); if (cur < 0) cur = 0;
+  layout(); await Promise.all([get('banner'), get('heli'), track(SCENES[cur]), dress(h).catch(() => dress(null))]);
   SCENES.forEach((s, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
   });
-  await dress(h).catch(() => dress(null));
   layout(); new ResizeObserver(layout).observe(cv);
   $('party').addEventListener('click', () => { const i = theme ? HOLIDAYS.indexOf(theme) + 1 : 0; dress(HOLIDAYS[i] || null).catch(() => {}); });
   sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); film(SCENES[cur], SCENES[cur].at ? sceneT % SCENES[cur].at.d : 0); requestAnimationFrame(frame);

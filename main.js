@@ -20,9 +20,8 @@
 // size in the same light as the camp behind him. See "in the round" below.
 //
 // If WebGL is missing the poster image underneath stays. A visitor who prefers reduced motion gets the page
-// paused: every scene and holiday can be chosen and stands still, no clip is fetched, and play is their own choice.
+// paused: every scene can be chosen and stands still, no clip is fetched, and play is their own choice.
 import { SCENES } from './scenes.js';
-import { HOLIDAYS, today } from './holidays.js';
 
 const cv = document.getElementById('stage'), $ = (id) => document.getElementById(id);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -182,12 +181,7 @@ void main(){float d=length(v);float a=0.;vec3 c=col.rgb;float add=1.;
   else if(ty<5.5&&ty>4.5){a=smoothstep(1.,.75,abs(v.y))*smoothstep(1.,.93,abs(v.x))*(.75+.25*abs(v.x));add=0.;}   // rotor blade
   else if(ty>5.5&&ty<6.5){a=smoothstep(1.,.9,d)*(.35+.65*smoothstep(.2,1.,d));add=0.;}                                        // rotor disc
   else if(ty>6.5&&ty<7.5){a=smoothstep(1.,.25,d);add=0.;}                                                            // snow
-  else if(ty>7.5&&ty<8.5){float b=length(v*vec2(3.4,2.5)-vec2(0.,.35));float g=exp(-d*d*4.);a=max(smoothstep(1.,.82,b),g*.55);c=mix(c*1.1,vec3(1.),smoothstep(.7,.0,length(v*vec2(3.4,2.5)-vec2(-.25,.05)))*.7);add=smoothstep(.8,1.05,b);}   // bulb
-  else if(ty>8.5&&ty<9.5){vec2 h2=vec2(abs(v.x)*1.15,-v.y*1.15+.18);float s=h2.x*h2.x+pow(h2.y-sqrt(h2.x)*.62,2.);a=smoothstep(.62,.54,s);c*=.82+.35*smoothstep(.4,-.6,v.y);add=0.;}             // heart
-  else if(ty>9.5&&ty<10.5){a=step(abs(v.x),.92)*step(abs(v.y),.92);c*=.75+.35*v.y*.5+.2;add=0.;}                     // confetti
-  else if(ty>10.5&&ty<11.5){float x=abs(v.x);float tp=-.62*pow(max(sin(x*2.9),0.),.7)*(1.-.35*x)-.04;float bt=.02-.42*x+.26*abs(sin(x*8.6))*(1.-x)+.10;float w=smoothstep(tp-.05,tp+.03,v.y)*smoothstep(bt+.05,bt-.03,v.y)*step(x,.97);float b=smoothstep(.17,.13,length(v*vec2(1.25,.62)-vec2(0.,.02)));float e=smoothstep(.03,-.03,abs(x-.09)*2.2+(-v.y-.42))*step(-.42,v.y)*step(v.y,-.18);a=clamp(w+b+e,0.,1.);add=0.;} // bat
-  else if(ty>11.5&&ty<12.5){float g=atan(v.x,-v.y);float s=.80*pow(abs(cos(g*1.5)),.42);a=smoothstep(s,s-.07,d);a=max(a,step(abs(v.x-.08*v.y),.06)*step(0.,v.y)*step(v.y,.95));c*=.8+.4*d;add=0.;}   // clover
-  else if(ty>12.5){float w=.52*(1.-v.x*v.x)*(1.-.18*abs(sin(v.x*12.)));a=smoothstep(w,w-.08,abs(v.y));c*=.85+.3*smoothstep(.06,.0,abs(v.y));add=0.;}   // leaf
+  else if(ty>9.5&&ty<10.5){a=step(abs(v.x),.92)*step(abs(v.y),.92);c*=.75+.35*v.y*.5+.2;add=0.;}                     // paper, stone chips
   else {float s=n(v*3.+col.a*9.);float hole=smoothstep(.30,.24,d+(s-.5)*.10);float rim=smoothstep(.62,.30,d+(s-.5)*.3);
     a=max(hole*.96,rim*.55);c=mix(vec3(.62,.55,.42)*(.7+s*.6),vec3(.03,.028,.02),hole);add=0.;}                        // bullet hole
   if(far>0.&&ty>4.5&&ty<6.5)a*=smoothstep(far+.08,far,texture2D(mk,oc.xy+gl_FragCoord.xy*oc.zw).r);   // a parked helicopter's rotor turns behind the truck in front of it
@@ -220,7 +214,7 @@ const R = Math.random, clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a,
 // ---------------------------------------------------------------- state
 let W = 1, H = 1, dpr = 1, L = {};
 let cur = 0, next = -1, k = 0, sceneT = 0, time = 0, last = 0, paused = false, started = false;
-// While paused nothing is drawn, except once after something changed: the scene, the hat, the window.
+// While paused nothing is drawn, except once after something changed: the scene, the window.
 let fresh1 = 0; const redraw = () => { fresh1 = 1; };
 const FADE = 1.5, look = { x: 0, y: 0, tx: 0, ty: 0 };
 const tex = {}, lights = [], parts = [], holes = [];
@@ -246,7 +240,7 @@ function layout() {
     const s = Math.min(W / BW, H * 1.28 / 1125), bx = (W - BW * s) / 2;
     L.by = BANNER_H * s;
     L.banner = [{ r: [bx, 0, BW * s, L.by], s: [0, 0, BW, BANNER_H], wide: bx > 1 }];
-    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5 + (theme ? (theme.drop || 62) * s : 0), sl = Math.max(s, (H - top) / LL.h);
+    const extra = Math.max(0, H - 1125 * s), top = LL.y * s + extra * .5, sl = Math.max(s, (H - top) / LL.h);
     L.llama = [W / 2 - (1000 - LL.x) * sl, top, LL.w * sl, LL.h * sl];
   }
   L.plate = [0, L.by - 12 * dpr, W, H - L.by + 12 * dpr];
@@ -273,12 +267,26 @@ let fitNow = [0, 0, 1, 1];
 
 // ---------------------------------------------------------------- things that happen
 // Lights: u,v in the painting, radius, strength, colour, lifetime.
-const light = (u, v, r, p, c, life) => lights.push({ u, v, r, p: inkNow() ? p * .6 : p, c: inked(c), life, t: 0 });
+// Light over a large area may come on three times a second at most: faster flicker can set off a seizure (WCAG 2.3.1,
+// counted by tools/flash.mjs). Sparks, tracers and muzzle stars are small and stay as quick as they like; what is
+// limited is how often the battlefield itself lights up. Guns get two of the three, so a blast never finds them all taken.
+const rises = [];
+const light = (u, v, r, p, c, life, hold = 0) => {
+  if (inkNow()) p *= .6; c = inked(c);
+  // The next shot of a burst keeps the light of the last one up, so a burst is one swell instead of a strobe.
+  const same = hold && lights.find((l) => l.hold && l.t <= l.hold && Math.hypot(l.u - u, l.v - v) < .06); if (same) { same.t = 0; same.u = u; same.v = v; return; }
+  if (p > .25) {                                      // anything weaker changes the picture too little to count
+    while (rises.length && time - rises[0] > 1.05) rises.shift();
+    // Lights that come on together are seen as one.
+    if (!rises.length || time - rises[rises.length - 1] > .05) { if (rises.length < (r * p > .5 ? 3 : 2)) rises.push(time); else p = .12; }
+  }
+  lights.push({ u, v, r, p, c, life, hold, t: 0 });
+};
 const add = (o) => { if (parts.length < 620) parts.push({ t: 0, vx: 0, vy: 0, g: 0, grow: 0, rot: 0, vr: 0, drag: 0, ...o }); };
 const WARM = [1, .62, .25];
 export const FX = {
   shot(u, v, a, len = 1.4, size = 1) {               // muzzle flash and a tracer
-    light(u, v, .30 * size, .8, WARM, .07);
+    light(u, v, .30 * size, .65, WARM, .24, .16);
     add({ ty: 3, u, v, s: 26 * size, c: [1, .72, .3 + R() * .2], a: 1, life: .06, rot: a, fade: 0 });
     add({ ty: 1, u, v, s: 62 * size, sy: 2.6 * size, c: [1, .70, .30], a: .95, life: len / 2.6, vx: Math.cos(a) * 2.6, vy: Math.sin(a) * 2.6 * 1.78, rot: a, fade: .3 });
     add({ ty: 2, u, v, s: 12 * size, c: [.55, .52, .46], a: .28, life: .8, grow: 26, vy: -.02, vx: Math.cos(a) * .03 });
@@ -298,7 +306,6 @@ export const FX = {
     for (let i = 0; i < 9; i++) { const f = R(); FX.puff(u + Math.cos(a) * f * .05, v + Math.sin(a) * f * .09, 20 + R() * 22, [.66, .60, .50], .5, 1.6 + R() * 1.4, Math.cos(a) * .09 * f, Math.sin(a) * .1 * f - .02, 40); }
   },
   glow(u, v, s, c, a, life) { add({ ty: 0, u, v, s, c, a, life }); },
-  snowball(u, v, vx, vy) { add({ ty: 7, u, v, s: 8, c: [.96, .98, 1], a: 1, fade: 0, life: 1.25, vx, vy, g: .85, end: 'splat' }); },
   // Shells that miss: columns of water, sand or snow.
   column(u, v, z, c, dark) { shake = Math.max(shake, .5 * z); light(u, v, .16 * z, .35, WARM, .15); for (let i = 0; i < 16; i++) { const f = R(); add({ ty: 2, u: u + (R() - .5) * .014 * z, v: v - f * .02, s: (9 + R() * 12) * z, c: R() < .3 ? dark : c, a: .8, life: .9 + R() * .9, vx: (R() - .5) * .05 * z, vy: -(.16 + f * .34) * z, g: .42, grow: 20 * z, rot: R() * 6 }); }
     for (let i = 0; i < 14; i++) add({ ty: 7, u, v, s: 2 + R() * 3, c, a: .9, life: .8 + R() * .6, vx: (R() - .5) * .22 * z, vy: -(.2 + R() * .4) * z, g: .8 }); },
@@ -336,13 +343,11 @@ const reset = () => { parts.length = 0; lights.length = 0; holes.length = 0; };
 const busy = {};
 const get = (n) => tex[n] ? Promise.resolve() : (busy[n] ||= loadTex(`img/${n}.webp`).then((t) => { tex[n] = t; delete busy[n]; }, (e) => { delete busy[n]; throw e; }));
 const poseOf = (i) => 'pose-' + (SCENES[i].pose || 'arms');
-// ---- in the round: the modelled llama comes with his beret, or bareheaded with a modelled hat for the holiday.
-const hatOf = (S, h) => S.id + h.hat[0].slice(3);        // hat-santa -> hero3d-santa
-const clipOf = (S, h = theme) => S.solid && h ? S.id + '-bare' : S.id;
-const manOf = (i, h = theme) => SCENES[i].solid ? (h ? [SCENES[i].id + '-bare', hatOf(SCENES[i], h)] : [SCENES[i].id + '-llama']) : [poseOf(i)];
+// ---- in the round: the modelled llama is a texture or a clip of his own; the painted one is a cut-out per pose.
+const manOf = (i) => SCENES[i].solid ? SCENES[i].id + '-llama' : poseOf(i);
 const backOf = (S) => S.id + '-camp';                                   // the second clip of a scene with `back`
-const clipsOf = (S) => !S.film ? [] : S.back ? [clipOf(S), backOf(S)] : [clipOf(S)];
-const files = (i, h = theme) => [SCENES[i].id, SCENES[i].id + '-m', ...manOf(i, h), ...(SCENES[i].extra || [])];
+const clipsOf = (S) => !S.film ? [] : S.back ? [S.id, backOf(S)] : [S.id];
+const files = (i) => [SCENES[i].id, SCENES[i].id + '-m', manOf(i), ...(SCENES[i].extra || [])];
 const ready = (i) => files(i).every((n) => tex[n]) && !(SCENES[i].solid && !SCENES[i].at);
 const load = (i) => Promise.all([...files(i).map(get), track(SCENES[i])]);
 // ---------------------------------------------------------------- films
@@ -352,7 +357,7 @@ const load = (i) => Promise.all([...files(i).map(get), track(SCENES[i])]);
 // the network again, and leaving the scene can truly free it. At most three exist at a time.
 const films = {}, still = navigator.connection?.saveData; let calm = reduce.matches;   // calm: has not pressed play yet
 // Where the muzzles, engines and wheels are at every moment of the loop, measured in Blender.
-const track = async (S) => { if (S.film && !S.at) S.at = await fetch(`vid/${S.id}.json`).then((r) => r.json()).catch((e) => { if (S.solid) throw e; return null; }); };   // without it a hat has no place to sit
+const track = async (S) => { if (S.film && !S.at) S.at = await fetch(`vid/${S.id}.json`).then((r) => r.json()).catch((e) => { if (S.solid) throw e; return null; }); };
 const film = (S, from = 0) => clipsOf(S).forEach((id) => fetchClip(id, from));
 function fetchClip(id, from) {
   if (still || calm || films[id]) return;
@@ -388,13 +393,13 @@ function develop() {                                  // new picture from the de
 // Two decoders never start on the same instant. The man follows the camp's clock, by playing a touch faster
 // or slower (a seek would stutter); only a big gap, as after a stall, is jumped.
 function together(S) {
-  const a = films[backOf(S)]?.v, b = films[clipOf(S)]?.v; if (!a || !b || a.paused || b.paused || !S.at) return;
+  const a = films[backOf(S)]?.v, b = films[S.id]?.v; if (!a || !b || a.paused || b.paused || !S.at) return;
   let d = a.currentTime - b.currentTime; d -= Math.round(d / S.at.d) * S.at.d;
   if (Math.abs(d) > .4) b.currentTime = a.currentTime; else b.playbackRate = Math.abs(d) > .02 ? 1 + clamp(d, -.1, .1) : 1;
 }
 const plate = (S) => { const f = S.back ? films[backOf(S)] : !S.solid && films[S.id]; return f?.live ? f.tex : tex[S.id]; };
 // For the choreography: the film's clock (null while only the still shows) and a point that moves with it.
-FX.clock = () => { const S = SCENES[cur], f = films[S.back ? backOf(S) : clipOf(S)]; return f?.live ? f.t : null; };
+FX.clock = () => { const S = SCENES[cur], f = films[S.back ? backOf(S) : S.id]; return f?.live ? f.t : null; };
 FX.at = (name) => {
   const S = SCENES[cur], a = S.at?.at[name]; if (!a) return [-9, -9, 9];
   const n = S.at.n, x = ((FX.clock() ?? 0) / S.at.d % 1) * n, i = x | 0, f = x - i, j = i % n * 3, m = (i + 1) % n * 3;
@@ -402,15 +407,12 @@ FX.at = (name) => {
 };
 // How the head has moved since the first frame, at the very frame on screen (no guessing between frames: the picture does not either).
 const ONE = [1, 1, 1], STILL = [[1, 0, 0, 0], [0, 1, 0, 0]];
-function headAt(S) {
-  const f = films[clipOf(S)]; if (!f?.live) return STILL; const o = Math.floor(f.t / S.at.d * S.at.n + .5) % S.at.n * 8, a = S.at.head; return [a.slice(o, o + 4), a.slice(o + 4, o + 8)];
-}
 function tidy() {
-  const keep = new Set(['banner', 'heli', theme?.hat[0], ...files(cur), ...files((cur + 1) % SCENES.length), ...files((cur + 2) % SCENES.length), ...(next >= 0 ? files(next) : []), ...(want >= 0 ? files(want) : [])]);
+  const keep = new Set(['banner', 'heli', ...files(cur), ...files((cur + 1) % SCENES.length), ...files((cur + 2) % SCENES.length), ...(next >= 0 ? files(next) : []), ...(want >= 0 ? files(want) : [])]);
   for (const n in tex) if (!keep.has(n)) { gl.deleteTexture(tex[n].t); delete tex[n]; }
   for (const id in films) if (![cur, (cur + 1) % SCENES.length, next, want].some((i) => SCENES[i] && clipsOf(SCENES[i]).includes(id))) cut(id);
 }
-let want = -1, theme = null;                         // want: chosen, but not on its way yet
+let want = -1;                                       // want: chosen, but not on its way yet
 const rounds = () => [...$('rounds').children];
 // The chosen cartridge answers at once, even when its painting is still coming down a slow line.
 const ask = (i) => { want = i; rounds().forEach((b, j) => { if (j === i) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); }); };
@@ -444,12 +446,12 @@ function centre(i) { const b = rounds()[i], box = $('rounds'); if (b) box.scroll
 function ends() { const b = $('rounds'), x = b.scrollLeft; b.style.setProperty('--l', Math.min(26, x) + 'px'); b.style.setProperty('--r', Math.max(0, Math.min(26, b.scrollWidth - b.clientWidth - x)) + 'px'); }
 
 // ---------------------------------------------------------------- drawing
-let P = {}, qb, sb, tinting = true; const flyers = [];
+let P = {}, qb, sb; const flyers = [];
 const quad = (p, r) => { gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.enableVertexAttribArray(p.a.p); gl.vertexAttribPointer(p.a.p, 2, gl.FLOAT, false, 0, 0); gl.uniform4fv(p.u.rect, r); gl.uniform2f(p.u.res, W, H); };
 const LT = new Float32Array(24), LC = new Float32Array(18);
 
 function sprite(x, y, sx, sy, rot, c, a, ty) {
-  if (nv >= MAX * 6) return; if (tinting) c = inked(c); const co = Math.cos(rot), si = Math.sin(rot);
+  if (nv >= MAX * 6) return; c = inked(c); const co = Math.cos(rot), si = Math.sin(rot);
   for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]) {
     const o = nv++ * 9, ax = qx * sx, ay = qy * sy;
     V[o] = x + ax * co - ay * si; V[o + 1] = y + ax * si + ay * co; V[o + 2] = qx; V[o + 3] = qy; V[o + 4] = c[0]; V[o + 5] = c[1]; V[o + 6] = c[2]; V[o + 7] = a; V[o + 8] = ty;
@@ -477,14 +479,13 @@ function frame(now) {
   fitNow = fit(cur, sceneT);
   develop();
   if (!N || k < .35) S.run(FX, sceneT, dt);
-  if (theme && !N) holidaySky(theme, dt);
 
   // ---- simulate, and gather the sprites
   const un = unit();
   for (const b of holes) { b.t += dt; const [x, y] = toPx(fitNow, b.u, b.v); sprite(x, y, 11 * dpr * 1.6, 11 * dpr * 1.6, b.r, [.5, .5, .5], clamp((7 - b.t) / 2, 0, 1), 4); }
   while (holes.length && holes[0].t > 7) holes.shift();
   for (let i = parts.length - 1; i >= 0; i--) {
-    const p = parts[i]; p.t += dt; if (p.t >= p.life) { if (p.end === 'splat') { const { u, v } = p; for (let n = 0; n < 9; n++) { const a = R() * 6.28; add({ ty: 7, u, v, s: 2.5 + R() * 3, c: [.95, .97, 1], a: .95, life: .35 + R() * .4, vx: Math.cos(a) * .07, vy: Math.sin(a) * .10 - .05, g: .5 }); } add({ ty: 2, u, v, s: 12, c: [.86, .90, .98], a: .55, life: .7, grow: 26 }); } parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    const p = parts[i]; p.t += dt; if (p.t >= p.life) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
     if (p.trail && R() < dt * 55) { FX.puff(p.u, p.v, 8 * p.trail, [.80, .74, .68], .55, 1.8, 0, 0, 14); add({ ty: 0, u: p.u, v: p.v, s: 7 * p.trail, c: [1, .6, .25], a: .8, life: .2 }); } p.vy += p.g * dt; const dg = Math.exp(-p.drag * dt); p.vx *= dg; p.vy *= dg; p.u += p.vx * dt; p.v += p.vy * dt; p.rot += p.vr * dt; p.s += p.grow * dt;
   }
   for (const smoke of [1, 0]) for (const p of parts) {   // smoke first, light on top
@@ -504,7 +505,7 @@ function frame(now) {
   }
   // ---- lights: the six strongest go to the plate, everything adds up for the llama
   let fl = 0, fr = 0; const cl = [0, 0, 0], cr = [0, 0, 0]; LT.fill(0); LC.fill(0);
-  for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; l.t += dt; if (l.t >= l.life) { lights.splice(i, 1); continue; } l.now = l.p * (1 - l.t / l.life) ** 1.5; }
+  for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; l.t += dt; if (l.t >= l.hold + l.life) { lights.splice(i, 1); continue; } l.now = l.p * (1 - Math.max(0, l.t - l.hold) / l.life) ** 1.5; }
   lights.sort((a, b) => b.now - a.now);
   lights.slice(0, 6).forEach((l, i) => {
     const x = (l.u - fitNow[0]) / fitNow[2], y = (l.v - fitNow[1]) / fitNow[3];
@@ -520,7 +521,7 @@ function frame(now) {
   bindTex(u.ta, 0, plate(S)); bindTex(u.ma, 1, tex[S.id + '-m']); bindTex(u.tb, 2, plate(B)); bindTex(u.mb, 3, tex[B.id + '-m']);
   const fB = N ? fit(next, k * FADE * .5) : fitNow;
   gl.uniform4fv(u.fa, fitNow); gl.uniform4fv(u.fb, fB); gl.uniform1f(u.t, time); gl.uniform1f(u.k, N ? ease(k) : 0); gl.uniform1f(u.seed, B.seed || 0);
-  gl.uniform4fv(u.pa, S.p); gl.uniform4fv(u.pb, B.p); const ht = theme ? theme.tint : [1, 1, 1]; gl.uniform3f(u.ga, S.grade[0] * ht[0], S.grade[1] * ht[1], S.grade[2] * ht[2]); gl.uniform3f(u.gb, B.grade[0] * ht[0], B.grade[1] * ht[1], B.grade[2] * ht[2]); gl.uniform3fv(u.sa, S.smoke); gl.uniform3fv(u.sb, B.smoke);
+  gl.uniform4fv(u.pa, S.p); gl.uniform4fv(u.pb, B.p); gl.uniform3f(u.ga, ...S.grade); gl.uniform3f(u.gb, ...B.grade); gl.uniform3fv(u.sa, S.smoke); gl.uniform3fv(u.sb, B.smoke);
   // Depth parallax: the pointer, plus a slow drift so it lives without one.
   gl.uniform2f(u.par, (-look.x * .016 + Math.sin(time * .32) * .007), (-look.y * .010 + Math.cos(time * .27) * .003)); gl.uniform2fv(u.shake, sh);
   const edge = S.ink || B.ink ? [.35, 1.5, .45] : [1.6, .62, .14], crt = mix(S.ink ? .16 : 0, B.ink ? .16 : 0, N ? ease(k) : 0), line = 6.2832 / (3 * dpr);
@@ -549,8 +550,7 @@ function frame(now) {
     gl.disable(gl.SCISSOR_TEST); flyers.length = 0; V.set(held); nv = hn;
   }
   flushSprites();
-  if (S.weather && !N && theme?.air[0] !== S.weather) { air(WEATHER[S.weather], false); flushSprites(); }
-  if (theme) { air(theme, false); flushSprites(); }
+  if (S.weather === 'snow' && !N) { snowfall(); flushSprites(); }
 
   // ---- banner
   p = P.banner;
@@ -564,10 +564,9 @@ function frame(now) {
     gl.uniform1f(p.u.t, time + i * 1.2); gl.uniform1f(p.u.flash, blind * .35 + (fl + fr) * .10); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   });
 
-  if (theme) { tinting = false; holidayBack(theme); tinting = true; }         // the string of lights belongs to the banner, which keeps its colours
-  // ---- llama: the body of this scene, the body of the next while it burns in, and the hat
+  // ---- llama: the body of this scene, the body of the next while it burns in
   const r = [...L.llama]; r[0] += look.x * 5 * dpr; r[1] += look.y * 2 * dpr + 2 * dpr;
-  const us = r[2] / LL.w, e = N ? ease(k) : 0, change = N && manOf(cur)[0] !== manOf(next)[0];
+  const us = r[2] / LL.w, e = N ? ease(k) : 0, change = N && manOf(cur) !== manOf(next);
   const body = (t, box, cx, keep, glass) => {
     p = P.llama; quad(p, [r[0] + (box[0] - LL.x) * us, r[1] + (box[1] - LL.y) * us, box[2] * us, box[3] * us]);
     bindTex(p.u.tx, 0, t); bindTex(p.u.ta, 1, plate(S)); bindTex(p.u.tb, 2, plate(B)); gl.uniform4f(p.u.box, ...box); gl.uniform3f(p.u.cut, cx, keep, glass);
@@ -581,53 +580,23 @@ function frame(now) {
     p = P.solid; quad(p, [r[0] + (src[0] - LL.x) * us, r[1] + (src[1] - LL.y) * us, src[2] * us, src[3] * us]); bindTex(p.u.tx, 0, T); gl.uniform1f(p.u.pk, pk); gl.uniform4f(p.u.src, ...src); gl.uniform4f(p.u.box, ...box); gl.uniform4f(p.u.hx, ...hd[0]); gl.uniform4f(p.u.hy, ...hd[1]);
     gl.uniform3f(p.u.cut, cx, keep, 0); gl.uniform3f(p.u.ec, edge[0] * .94, edge[1] * .94, edge[2] * .94); gl.uniform1f(p.u.crt, SCENES[keep ? next : cur].ink ? .16 : 0); gl.uniform1f(p.u.line, line); gl.uniform1f(p.u.fl, Math.min(fl, 1.3)); gl.uniform1f(p.u.fr, Math.min(fr, 1.3)); gl.uniform1f(p.u.flash, blind + flash); gl.uniform2f(p.u.look, look.x, look.y); gl.uniform3fv(p.u.fcl, cl); gl.uniform3fv(p.u.fcr, cr); gl.uniform3f(p.u.tint, ...ONE); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
-  const man = (i, cx, keep) => { const M = SCENES[i]; if (!M.solid) return body(tex[poseOf(i)], full, cx, keep, 1); const f = films[clipOf(M)], T = f?.live ? f.tex : tex[manOf(i)[0]]; solid(T, f?.live ? 1 : 0, M.solid, M.solid, STILL, cx, keep); };
-  const hat = (i, cx, keep) => { const M = SCENES[i]; if (!M.solid) return body(tex[theme.hat[0]], theme.hat.slice(1), cx, keep, 0); const b = M.at.hats[theme.hat[0].slice(4)]; solid(tex[hatOf(M, theme)], 0, [b[0] - 30, b[1] - 30, b[2] + 60, b[3] + 60], b, headAt(M), cx, keep); };
+  const man = (i, cx, keep) => { const M = SCENES[i]; if (!M.solid) return body(tex[poseOf(i)], full, cx, keep, 1); const f = films[M.id], T = f?.live ? f.tex : tex[manOf(i)]; solid(T, f?.live ? 1 : 0, M.solid, M.solid, STILL, cx, keep); };
   man(cur, change ? e : 0, 0); if (change) man(next, e, 1);
-  // The same painted hat carries over from pose to pose; between model and painting the hats burn like the rest of him.
-  if (theme) { const swap = N && !!S.solid !== !!N.solid; hat(cur, swap ? e : 0, 0); if (swap) hat(next, e, 1); }
-  if (theme) { air(theme, true); flushSprites(true); }
 
   if (S.clock && next < 0) { const c = Math.max(0, Math.ceil(S.clock - sceneT)), txt = `${S.name} 0:${String(c).padStart(2, '0')}`; if ($('name').textContent !== txt) $('name').textContent = txt; }
   $('bar').style.transform = `scaleX(${N ? 0 : clamp(sceneT / S.secs, 0, 1)})`;
   if (!started) { started = true; document.documentElement.classList.add('on'); mark(next >= 0 ? next : cur); }
 }
-// ---------------------------------------------------------------- holidays
-const WEATHER = { snow: { air: ['snow', 130, .16, .6, 3.2, [[1, 1, 1]], 0] } };
-const KIND = { snow: 7, heart: 9, confetti: 10, bat: 11, clover: 12, leaf: 13 }, rnd = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
-// Everything in the air is a pure function of the clock: flake i falls on its own endless lane.
-function air(h, front) {
-  const [kind, count, fall, sway, size, cols, share] = h.air, ty = KIND[kind], n = Math.round(count * (L.stacked ? .6 : 1)), split = Math.round(n * (1 - share)), y0 = front ? 0 : L.plate[1];
-  for (let i = front ? split : 0; i < (front ? n : split); i++) {
-    const z = front ? 1.5 + rnd(i, 9) * .9 : .45 + rnd(i, 9) * .75, f = rnd(i, 2) + time * fall * z * (.7 + .6 * rnd(i, 3)), y = f - Math.floor(f), hh = H - y0;
-    let x = rnd(i, 1) + Math.sin(time * (.4 + rnd(i, 4) * .7) + i) * .016 * sway + (kind === 'bat' ? time * (.03 + .05 * rnd(i, 6)) * (rnd(i, 7) > .5 ? 1 : -1) : time * .006 * z); x -= Math.floor(x);
-    const px = (x * 1.08 - .04) * W, py = y0 + (y * 1.08 - .04) * hh, s = size * dpr * z * (L.stacked ? .8 : 1), c = cols[i % cols.length], turn = time * (rnd(i, 5) - .5) * 5 + i;
-    const edge = Math.min(1, y * 9, (1 - y) * 9), a = (front ? .72 : .9) * edge;
-    if (ty === 10 || ty === 13) sprite(px, py, s, s * (ty === 13 ? .8 : .55) * (.25 + .75 * Math.abs(Math.cos(turn * 1.3))), turn, c, a, ty);
-    else if (ty === 11) sprite(px, py + Math.sin(time * 2 + i) * s, s, s * (.55 + .45 * Math.abs(Math.sin(time * 7 + i))), 0, c, a, ty);
-    else sprite(px, py, s, s, ty === 7 ? 0 : Math.sin(time * 1.2 + i) * .4, c, a, ty);
+// ---------------------------------------------------------------- weather
+const rnd = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
+// Snow behind him. Every flake is a pure function of the clock: number i falls on its own endless lane.
+function snowfall() {
+  const n = L.stacked ? 78 : 130, y0 = L.plate[1], hh = H - y0;
+  for (let i = 0; i < n; i++) {
+    const z = .45 + rnd(i, 9) * .75, f = rnd(i, 2) + time * .16 * z * (.7 + .6 * rnd(i, 3)), y = f - Math.floor(f);
+    let x = rnd(i, 1) + Math.sin(time * (.4 + rnd(i, 4) * .7) + i) * .0096 + time * .006 * z; x -= Math.floor(x);
+    const q = 3.2 * dpr * z * (L.stacked ? .8 : 1); sprite((x * 1.08 - .04) * W, y0 + (y * 1.08 - .04) * hh, q, q, 0, [1, 1, 1], .9 * Math.min(1, y * 9, (1 - y) * 9), 7);
   }
-}
-// A string of lights hangs along the banner's lower edge.
-function holidayBack(h) {
-  const step = (L.stacked ? 40 : 52) * dpr, n = Math.ceil(W / step) + 1, off = (W - (n - 1) * step) / 2, y0 = L.by - 9 * dpr;
-  const at = (i) => [off + i * step, y0 + (i % 4 === 0 ? -5 : i % 4 === 2 ? 9 : 5) * dpr + Math.sin(time * .9 + i * .7) * 1.4 * dpr];
-  for (let i = 0; i < n - 1; i++) { const [a, b] = at(i), [c, d] = at(i + 1); sprite((a + c) / 2, (b + d) / 2, Math.hypot(c - a, d - b) / 2, 1.3 * dpr, Math.atan2(d - b, c - a), [.10, .13, .08], 1, 5); }
-  for (let i = 0; i < n; i++) { const [x, y] = at(i), c = h.bulbs[i % h.bulbs.length], tw = .72 + .28 * Math.sin(time * (1.1 + rnd(i, 1)) + i * 2.1), s = 21 * dpr; sprite(x, y + 7 * dpr, s, s, Math.sin(time * .9 + i) * .08, [c[0] * tw, c[1] * tw, c[2] * tw], 1, 8); }
-  flushSprites(true);
-}
-let skyT = 1;
-function holidaySky(h, dt) {                          // fireworks behind the battle
-  if (!h.sky) return; skyT -= dt; if (skyT > 0) return; skyT = h.sky.every * (.6 + R());
-  const u = fitNow[0] + (R() < .5 ? .06 + R() * .24 : .70 + R() * .24) * fitNow[2], v = fitNow[1] + (.10 + R() * .30) * fitNow[3], c = h.sky.colours[R() * h.sky.colours.length | 0], z = .7 + R() * .6;
-  light(u, v, .22 * z, .55, c, .5); add({ ty: 0, u, v, s: 40 * z, c, a: .8, life: .3, grow: 60 });
-  for (let i = 0; i < 34; i++) { const a = i / 34 * 6.283 + R() * .1, q = (.10 + R() * .05) * z * (i % 2 ? 1 : .6); add({ ty: 0, u, v, s: 3.2, c, a: 1, life: 1.1 + R() * .7, vx: Math.cos(a) * q, vy: Math.sin(a) * q * 1.78, g: .06, drag: 1.4 }); }
-}
-async function dress(h) {
-  // Everything he will wear must be here before he changes, also if the scene moves on while we wait.
-  const need = () => [...(h ? [h.hat[0]] : []), ...files(cur, h), ...(next >= 0 ? files(next, h) : [])].filter((n) => !tex[n]);
-  while (need().length) await Promise.all(need().map(get));
-  theme = h; layout(); $('party').textContent = h ? h.name : 'No holiday'; $('party').setAttribute('aria-label', 'Holiday theme: ' + (h ? h.name : 'none')); tidy(); if (started) { film(SCENES[cur]); roll(); }
 }
 
 // ---------------------------------------------------------------- input
@@ -661,18 +630,15 @@ addEventListener('pointerdown', roll);              // a browser that refused to
 async function start() {
   P = { plate: program(QUAD_VS, PLATE_FS), banner: program(QUAD_VS, BANNER_FS), llama: program(QUAD_VS, LLAMA_FS), solid: program(QUAD_VS, SOLID_FS), spr: program(SPR_VS, SPR_FS), fly: program(FLY_VS, FLY_FS) };
   qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); sb = gl.createBuffer();
-  const q = new URLSearchParams(location.search), hq = q.get('holiday');
-  const h = hq ? HOLIDAYS.find((x) => x.id === hq) || null : today();
-  for (let i = SCENES.length - 1; i >= 0; i--) if (SCENES[i].only && SCENES[i].only !== h?.id && q.get('scene') !== SCENES[i].id) SCENES.splice(i, 1);
+  const q = new URLSearchParams(location.search);
   cur = SCENES.findIndex((s) => s.id === q.get('scene')); if (cur < 0) cur = 0;
-  layout(); await Promise.all([get('banner'), get('heli'), track(SCENES[cur]), dress(h).catch(() => dress(null))]);
+  layout(); await Promise.all([get('banner'), get('heli'), track(SCENES[cur]), ...files(cur).map(get)]);
   SCENES.forEach((s, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
   });
   $('rounds').addEventListener('scroll', ends, { passive: true }); new ResizeObserver(ends).observe($('rounds'));
   if (calm) setPaused(true);
   layout(); new ResizeObserver(layout).observe(cv);
-  $('party').addEventListener('click', () => { const i = theme ? HOLIDAYS.indexOf(theme) + 1 : 0; dress(HOLIDAYS[i] || null).catch(() => {}); });
   sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); film(SCENES[cur], SCENES[cur].at ? sceneT % SCENES[cur].at.d : 0); requestAnimationFrame(frame);
   await ahead();
 }

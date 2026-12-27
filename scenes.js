@@ -32,15 +32,6 @@ export const SCENES = [
     cue: cues([[3.1, dim(.30, .44)], [6.4, dim(.64, .45)], [9.3, dim(.27, .44)]]),
     run(fx, t, dt) { this.cue.run(t, fx); dust(fx, dt, 1.1, .02, .34, .80, [.80, .64, .45], .16); dust(fx, dt, 1.6, .56, .68, .72, [.84, .68, .49], .16); embers(fx, dt, 2.5, 0, 1, .7, 1); } }),
 
-  // The Christmas truce: nobody shoots tonight. Shown only while the Christmas theme is on.
-  scene({ id: 'xmas', only: 'xmas', pose: 'thumbs', name: 'Christmas truce', secs: 13, fy: .52, pan: [.18, .82], p: [.12, 0, 0, 0], grade: [1.08, 1.06, 1.04], smoke: [.42, .48, .62], on: [.80, .82, .92],
-    ball: 1,
-    run(fx, t, dt) {
-      [[93, 145], [129, 148], [110, 190], [148, 214], [155, 247], [123, 292], [92, 314], [69, 240], [30, 342], [178, 331], [186, 397], [14, 402], [50, 412], [18, 464]].forEach(([x, y], i) => { const w = Math.sin(t * (1.3 + i % 5 * .3) + i * 2.4); if (w > .55 && R() < dt * 9) fx.glow(x / 1536, y / 864, 17, [[1, .82, .4], [1, .3, .3], [.45, .75, 1]][i % 3], .55, .5); });
-      if (R() < dt * 2) fx.glow(.0716, .084, 46, [1, .85, .4], .35, .9);
-      for (const [u, v, s] of [[.158, .225, 9], [.281, .37, 7], [.975, .105, 12]]) if (R() < dt * 1.3) fx.puff(u, v, s, [.55, .60, .72], .38, 5, .010, -.035, 9);
-      this.ball -= dt; if (this.ball < 0) { this.ball = .45 + R() * .8; const left = R() < .5; if (left) fx.snowball(.375, .60, .30 + R() * .14, -.42 - R() * .12); else fx.snowball(.765 + R() * .06, .60, -.32 - R() * .14, -.40 - R() * .14); } } }),
-
   // ---- film
   scene({ id: 'canyon3d', film: 1, pose: 'flex', name: 'Canyon run', secs: 12, fy: .46, pan: [.33, .63], p: [.10, 0, 0, 0], grade: [1.02, 1.01, 1], smoke: [.98, .84, .70], on: [1.04, .95, .87], burst: 1,
     beat: beats([[1.1, (fx) => fx.boom(.90, .62, .7, true)], [3.7, (fx) => fx.boom(.10, .70, .8, true)]]),

@@ -150,7 +150,7 @@ export const SCENES = [
     run(fx, t, dt) { this.cue.run(t, fx); if (t > .9 && (t < 5.9 || t > 8)) { this.tt(fx, dt); this.hit -= dt; if (this.hit < 0) { this.hit = .5 + R() * .7; fx.spark(.27 + (R() - .5) * .05, .60 + (R() - .5) * .16); } }
       if (R() < dt * 2.2) fx.paper(R(), -.02); if (R() < dt * 1.6) fx.puff(.52 + R() * .1, .62, 24, [.86, .82, .76], .28, 5, -.01, -.02, 20); } }),
 
-  scene({ id: 'nvg', saw: 'outside a fortress at night, everything green as if seen through night-vision goggles', pose: 'radio', name: 'Night raid', secs: 12, fy: .56, pan: [.20, .78], p: [.35, 0, 0, 0], grade: [1.08, 1.08, 1.12], smoke: [.30, .30, .34], on: [.62, .66, .78],
+  scene({ id: 'nvg', saw: 'outside a fortress at night, soldiers in night-vision goggles beside him', pose: 'radio', name: 'Night raid', secs: 12, fy: .56, pan: [.20, .78], p: [.35, 0, 0, 0], grade: [1.08, 1.08, 1.12], smoke: [.30, .30, .34], on: [.62, .66, .78],
     team: guns([[.375, .605, -.06, .8], [.302, .645, .22, .5]], 1.6), roof: guns([[.892, .262, 2.55, .7]], 1.9),
     cue: cues([[8.6, (fx) => fx.boom(.80, .60, 1.2)]]),
     run(fx, t, dt) {

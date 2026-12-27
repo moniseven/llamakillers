@@ -626,7 +626,7 @@ addEventListener('keydown', (e) => {
   if (!started || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;      // Alt or Cmd with an arrow belongs to the browser
   const at = want >= 0 ? want : next >= 0 ? next : cur, n = SCENES.length, belt = $('rounds').contains(document.activeElement);
   const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : belt && e.key === 'Home' ? 0 : belt && e.key === 'End' ? n - 1 : null; if (to === null) return;
-  e.preventDefault(); const i = (to + n) % n; go(i); if (belt) { rounds()[i].focus({ preventScroll: true }); centre(i); }
+  e.preventDefault(); const i = (to + n) % n; go(i); if (belt) rounds()[i].focus({ preventScroll: true }); centre(i);      // asked for, so the belt follows, also under a resting mouse
 });
 // The label names what the button will do; it carries no "pressed" state as well, which would say the same thing twice, the other way round.
 const setPaused = (v) => { paused = v; if (!v && calm) { calm = false; film(SCENES[cur]); film(SCENES[(cur + 1) % SCENES.length]); } roll(); $('pause').classList.toggle('held', v); $('pause').setAttribute('aria-label', v ? 'Play animation' : 'Pause animation'); };

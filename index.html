@@ -69,7 +69,7 @@
   @media (hover: hover) { #pause:hover { color: var(--brass); } }
   button:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; border-radius: var(--corner); }
   #hud .plate.p { padding: 0; display: flex; align-items: center; }
-  @media (pointer: coarse) { #rounds button { width: 44px; } #rounds button::before { width: 11px; height: 33px; } }          /* a fingertip needs 44px; slightly bigger rounds fill the wider belt */
+  @media (any-pointer: coarse) { #rounds button { width: 44px; } #rounds button::before { width: 11px; height: 33px; } }          /* a fingertip needs 44px, on a laptop with a touch screen too; slightly bigger rounds fill the wider belt */
   /* Narrow phones: two plates side by side leave little room for either.
      They become one: name and pause on top, the whole belt below. */
   @media (max-width: 30em) {

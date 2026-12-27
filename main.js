@@ -434,12 +434,21 @@ function jump(i) {
 let wait = 0;                                        // after a failed download the rotation rests a moment before it tries again
 // Fetch what comes next, the nearest first.
 const ahead = async () => { const a = (cur + 1) % SCENES.length; await load(a); film(SCENES[a]); await load((cur + 2) % SCENES.length); };
+// What the picture shows, in words: the poster's alt speaks for the canvas, so it has to change with the scene. It is not a
+// live region on purpose: the scenes change by themselves, and nobody wants to be interrupted every twelve seconds.
+const DOES = { arms: 'with his arms crossed', flex: 'flexing both arms', ready: 'holding a rifle', salute: 'saluting', cutters: 'holding wire cutters', grenade: 'holding up a grenade', pistols: 'with two crossed pistols', hips: 'with his hands on his hips', point: 'pointing at you', fist: 'with a raised fist', coffee: 'holding a steaming mug', shoulder: 'with a rifle on his shoulder', rocket: 'with a rocket launcher on his shoulder', megaphone: 'shouting into a megaphone', binoc: 'holding binoculars', shield: 'carrying a shield', radio: 'talking on a radio', gunner: 'holding a machine gun', map: 'reading a map', peace: 'making a peace sign', thumbs: 'giving a thumbs up' };
+const stillAlt = $('poster').alt;                    // the poster's own words, for when the page falls back to it
+const describe = (S) => { $('poster').alt = `A muscular llama in a green beret, aviators and camouflage gear stands ${DOES[S.pose || 'arms']} ${S.saw}, under the title Llama Killers.`; };
+const giveUp = () => { document.documentElement.classList.remove('on'); $('poster').alt = stillAlt; };
+// Somebody is looking through the belt: a finger or a mouse is on it, or it was moved a moment ago (a swipe rolls on after the finger has left).
+let touching = false, browsed = -1e9; const BROWSE = 5000;
+const browsing = () => touching || performance.now() - browsed < BROWSE || (matchMedia('(hover: hover)').matches && $('rounds').matches(':hover'));
 function mark(i) {
   // The belt is one stop for the Tab key, the live round; the arrows do the rest. Thirty-five stops stood between a keyboard and the pause button.
   rounds().forEach((b, j) => { b.setAttribute('aria-current', j === i ? 'true' : 'false'); b.tabIndex = j === i ? 0 : -1; });
-  $('name').textContent = SCENES[i].name;
-  // The rotation does not pull the belt away under somebody who is going through it with the keyboard.
-  const f = $('rounds').querySelector(':focus-visible'); if (!f || f === rounds()[i]) centre(i);
+  $('name').textContent = SCENES[i].name; describe(SCENES[i]);
+  // The rotation does not pull the belt away under somebody who is going through it, by keyboard, finger or mouse.
+  const f = $('rounds').querySelector(':focus-visible'); if (!browsing() && (!f || f === rounds()[i])) centre(i);
 }
 function centre(i) { const b = rounds()[i], box = $('rounds'); if (b) box.scrollTo({ left: b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2, behavior: started && !reduce.matches ? 'smooth' : 'auto' }); }
 // An end of the belt fades only while rounds are hidden behind it.
@@ -634,9 +643,12 @@ async function start() {
   cur = SCENES.findIndex((s) => s.id === q.get('scene')); if (cur < 0) cur = 0;
   layout(); await Promise.all([get('banner'), get('heli'), track(SCENES[cur]), ...files(cur).map(get)]);
   SCENES.forEach((s, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
+    const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => { go(i); centre(i); }); $('rounds').append(b);
   });
-  $('rounds').addEventListener('scroll', ends, { passive: true }); new ResizeObserver(ends).observe($('rounds'));
+  const belt = $('rounds'), now = () => { browsed = performance.now(); };
+  for (const t of ['wheel', 'touchmove', 'pointerdown']) belt.addEventListener(t, now, { passive: true });
+  belt.addEventListener('touchstart', () => { touching = true; now(); }, { passive: true }); for (const t of ['touchend', 'touchcancel']) belt.addEventListener(t, () => { touching = false; now(); });
+  belt.addEventListener('scroll', ends, { passive: true }); new ResizeObserver(ends).observe($('rounds'));
   if (calm) setPaused(true);
   layout(); new ResizeObserver(layout).observe(cv);
   sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); film(SCENES[cur], SCENES[cur].at ? sceneT % SCENES[cur].at.d : 0); requestAnimationFrame(frame);
@@ -648,6 +660,6 @@ let lost = false;
 cv.addEventListener('webglcontextlost', () => {
   let before = Infinity; try { before = +sessionStorage.lost || 0; sessionStorage.lost = Date.now(); } catch {}
   if (Date.now() - before > 6e4) { location.reload(); return; }
-  lost = true; document.documentElement.classList.remove('on');
+  lost = true; giveUp();
 });
-if (gl) start().catch((e) => { console.error(e); document.documentElement.classList.remove('on'); });
+if (gl) start().catch((e) => { console.error(e); giveUp(); });

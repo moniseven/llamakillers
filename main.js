@@ -19,7 +19,8 @@
 // The opening scene is the odd one out: there he is not a cut-out but a model, rendered in Blender at true
 // size in the same light as the camp behind him. See "in the round" below.
 //
-// If WebGL is missing, or the visitor prefers reduced motion, the poster image underneath stays.
+// If WebGL is missing the poster image underneath stays. A visitor who prefers reduced motion gets the page
+// paused: every scene and holiday can be chosen and stands still, no clip is fetched, and play is their own choice.
 import { SCENES } from './scenes.js';
 import { HOLIDAYS, today } from './holidays.js';
 
@@ -219,12 +220,15 @@ const R = Math.random, clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a,
 // ---------------------------------------------------------------- state
 let W = 1, H = 1, dpr = 1, L = {};
 let cur = 0, next = -1, k = 0, sceneT = 0, time = 0, last = 0, paused = false, started = false;
+// While paused nothing is drawn, except once after something changed: the scene, the hat, the window.
+let fresh1 = 0; const redraw = () => { fresh1 = 1; };
 const FADE = 1.5, look = { x: 0, y: 0, tx: 0, ty: 0 };
 const tex = {}, lights = [], parts = [], holes = [];
 let shake = 0, flash = 0, blind = 0;
 const MAX = 900, V = new Float32Array(MAX * 6 * 9); let nv = 0;
 
 function layout() {
+  redraw();                                          // a new size wipes the canvas, also while paused
   dpr = Math.min(devicePixelRatio || 1, 2);
   let w = cv.clientWidth, h = cv.clientHeight; const cap = Math.min(1, 2560 / (w * dpr)); dpr *= cap;
   W = cv.width = Math.round(w * dpr); H = cv.height = Math.round(h * dpr);
@@ -346,12 +350,12 @@ const load = (i) => Promise.all([...files(i).map(get), track(SCENES[i])]);
 // picture, and if the browser will not play (data saver, low power mode, no codec) that is what stays.
 // The clip is fetched whole and played from memory: it is about a megabyte, it loops without asking
 // the network again, and leaving the scene can truly free it. At most three exist at a time.
-const films = {}, still = navigator.connection?.saveData;
+const films = {}, still = navigator.connection?.saveData; let calm = reduce.matches;   // calm: has not pressed play yet
 // Where the muzzles, engines and wheels are at every moment of the loop, measured in Blender.
 const track = async (S) => { if (S.film && !S.at) S.at = await fetch(`vid/${S.id}.json`).then((r) => r.json()).catch((e) => { if (S.solid) throw e; return null; }); };   // without it a hat has no place to sit
 const film = (S, from = 0) => clipsOf(S).forEach((id) => fetchClip(id, from));
 function fetchClip(id, from) {
-  if (still || films[id]) return;
+  if (still || calm || films[id]) return;
   const f = films[id] = { live: false, t: 0, off: new AbortController() };
   fetch(`vid/${id}.mp4`, { signal: f.off.signal }).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => {
     if (f.gone) return;
@@ -406,21 +410,38 @@ function tidy() {
   for (const n in tex) if (!keep.has(n)) { gl.deleteTexture(tex[n].t); delete tex[n]; }
   for (const id in films) if (![cur, (cur + 1) % SCENES.length, next, want].some((i) => SCENES[i] && clipsOf(SCENES[i]).includes(id))) cut(id);
 }
-let want = -1, theme = null;
+let want = -1, theme = null;                         // want: chosen, but not on its way yet
+const rounds = () => [...$('rounds').children];
+// The chosen cartridge answers at once, even when its painting is still coming down a slow line.
+const ask = (i) => { want = i; rounds().forEach((b, j) => { if (j === i) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); }); };
 function go(i) {
-  i = (i + SCENES.length) % SCENES.length; want = -1;
-  if (i === cur && next < 0 || next >= 0) return;
-  if (!ready(i)) { want = i; load(i).then(() => { if (want === i) go(i); }, () => { if (want === i) want = -1; }); return; }
+  i = (i + SCENES.length) % SCENES.length;
+  if (i === (next >= 0 ? next : cur) && !(paused && next >= 0)) { ask(-1); return; }
+  // Not here yet, or the last crossfade is still running: remember it (the newest choice wins). frame() picks it up after the fade.
+  if (!ready(i) || (next >= 0 && !paused)) { ask(i); load(i).then(() => { if (want === i && (next < 0 || paused)) go(i); }, () => { if (want === i) { ask(-1); wait = time + 5; } }); return; }
+  ask(-1);
+  if (paused) { jump(i); return; }
   next = i; k = 0; SCENES[i].seed = R() * 50; mark(i);
   for (const id of clipsOf(SCENES[i])) { const f = films[id]; if (f?.v && !f.live) f.v.currentTime = 0; } film(SCENES[i]); roll();
 }
+// Paused, there is no time for a crossfade to happen in: cut to the scene and show it as a still.
+function jump(i) {
+  cur = i; next = -1; k = 0; sceneT = FADE * .5; shake = flash = blind = 0; SCENES[i].seed = R() * 50; reset(); SCENES[i].enter?.();
+  mark(i); film(SCENES[i]); tidy(); roll(); redraw(); ahead().catch(() => {});
+}
+let wait = 0;                                        // after a failed download the rotation rests a moment before it tries again
 // Fetch what comes next, the nearest first.
 const ahead = async () => { const a = (cur + 1) % SCENES.length; await load(a); film(SCENES[a]); await load((cur + 2) % SCENES.length); };
 function mark(i) {
-  document.querySelectorAll('#rounds button').forEach((b, j) => { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
+  // The belt is one stop for the Tab key, the live round; the arrows do the rest. Thirty-five stops stood between a keyboard and the pause button.
+  rounds().forEach((b, j) => { b.setAttribute('aria-current', j === i ? 'true' : 'false'); b.tabIndex = j === i ? 0 : -1; });
   $('name').textContent = SCENES[i].name;
-  const b = $('rounds').children[i], box = $('rounds'); if (b) box.scrollTo({ left: b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2, behavior: started ? 'smooth' : 'auto' });
+  // The rotation does not pull the belt away under somebody who is going through it with the keyboard.
+  const f = $('rounds').querySelector(':focus-visible'); if (!f || f === rounds()[i]) centre(i);
 }
+function centre(i) { const b = rounds()[i], box = $('rounds'); if (b) box.scrollTo({ left: b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2, behavior: started && !reduce.matches ? 'smooth' : 'auto' }); }
+// An end of the belt fades only while rounds are hidden behind it.
+function ends() { const b = $('rounds'), x = b.scrollLeft; b.style.setProperty('--l', Math.min(26, x) + 'px'); b.style.setProperty('--r', Math.max(0, Math.min(26, b.scrollWidth - b.clientWidth - x)) + 'px'); }
 
 // ---------------------------------------------------------------- drawing
 let P = {}, qb, sb, tinting = true; const flyers = [];
@@ -445,14 +466,14 @@ function flushSprites(free) {
 }
 
 function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, .05); last = now;
-  if (paused || document.hidden) return;
+  if (lost) return; requestAnimationFrame(frame);
+  const dt = paused ? 0 : Math.min((now - last) / 1000, .05); last = now;
+  if (document.hidden || (paused && !fresh1)) return; fresh1 = 0;
   time += dt; sceneT += dt;
   const S = SCENES[cur], N = next >= 0 ? SCENES[next] : null;
   look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 4)); look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 4));
-  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); tidy(); roll(); ahead().catch(() => {}); return; } }
-  else if (sceneT > S.secs && want < 0) go(cur + 1);
+  if (N) { k += dt / FADE; if (k >= 1) { cur = next; next = -1; k = 0; sceneT = FADE * .5; reset(); SCENES[cur].enter?.(); tidy(); roll(); ahead().catch(() => {}); if (want >= 0) go(want); return; } }
+  else if (sceneT > S.secs && want < 0 && time > wait && !paused) go(cur + 1);
   fitNow = fit(cur, sceneT);
   develop();
   if (!N || k < .35) S.run(FX, sceneT, dt);
@@ -606,7 +627,7 @@ async function dress(h) {
   // Everything he will wear must be here before he changes, also if the scene moves on while we wait.
   const need = () => [...(h ? [h.hat[0]] : []), ...files(cur, h), ...(next >= 0 ? files(next, h) : [])].filter((n) => !tex[n]);
   while (need().length) await Promise.all(need().map(get));
-  theme = h; layout(); $('party').textContent = h ? h.name : 'No holiday'; tidy(); if (started) { film(SCENES[cur]); roll(); }
+  theme = h; layout(); $('party').textContent = h ? h.name : 'No holiday'; $('party').setAttribute('aria-label', 'Holiday theme: ' + (h ? h.name : 'none')); tidy(); if (started) { film(SCENES[cur]); roll(); }
 }
 
 // ---------------------------------------------------------------- input
@@ -622,8 +643,16 @@ cv.addEventListener('pointerdown', (e) => {
   for (let i = 0; i < 9; i++) { const a = R() * 6.28; add({ ty: 0, u, v, s: 2.2 + R() * 2, c: [1, .75, .4], a: 1, life: .25 + R() * .4, vx: Math.cos(a) * .12, vy: Math.sin(a) * .2, g: .6 }); }
   add({ ty: 2, u, v, s: 9, c: [.6, .55, .45], a: .5, life: .9, grow: 26, vy: -.03 });
 });
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(cur + 1); if (e.key === 'ArrowLeft') go(cur - 1); });
-const setPaused = (v) => { paused = v; roll(); $('pause').setAttribute('aria-pressed', v); $('pause').setAttribute('aria-label', v ? 'Play animation' : 'Pause animation'); };
+// Left and right change the scene from anywhere; counted from the scene last asked for, so quick presses add up.
+addEventListener('keydown', (e) => {
+  if (!started || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;      // Alt or Cmd with an arrow belongs to the browser
+  const at = want >= 0 ? want : next >= 0 ? next : cur, n = SCENES.length, belt = $('rounds').contains(document.activeElement);
+  const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : belt && e.key === 'Home' ? 0 : belt && e.key === 'End' ? n - 1 : null; if (to === null) return;
+  e.preventDefault(); const i = (to + n) % n; go(i); if (belt) { rounds()[i].focus({ preventScroll: true }); centre(i); }
+});
+// The label names what the button will do; it carries no "pressed" state as well, which would say the same thing twice, the other way round.
+const setPaused = (v) => { paused = v; if (!v && calm) { calm = false; film(SCENES[cur]); film(SCENES[(cur + 1) % SCENES.length]); } roll(); $('pause').classList.toggle('held', v); $('pause').setAttribute('aria-label', v ? 'Play animation' : 'Pause animation'); };
+reduce.addEventListener('change', () => { if (reduce.matches && started) setPaused(true); });      // switched on while the page is open
 $('pause').addEventListener('click', () => setPaused(!paused));
 document.addEventListener('visibilitychange', roll);
 addEventListener('pointerdown', roll);              // a browser that refused to autoplay may agree after a touch
@@ -640,11 +669,19 @@ async function start() {
   SCENES.forEach((s, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.title = s.name; b.setAttribute('aria-label', 'Scene: ' + s.name); b.addEventListener('click', () => go(i)); $('rounds').append(b);
   });
+  $('rounds').addEventListener('scroll', ends, { passive: true }); new ResizeObserver(ends).observe($('rounds'));
+  if (calm) setPaused(true);
   layout(); new ResizeObserver(layout).observe(cv);
   $('party').addEventListener('click', () => { const i = theme ? HOLIDAYS.indexOf(theme) + 1 : 0; dress(HOLIDAYS[i] || null).catch(() => {}); });
   sceneT = +q.get('t') || 0; last = performance.now(); mark(cur); film(SCENES[cur], SCENES[cur].at ? sceneT % SCENES[cur].at.d : 0); requestAnimationFrame(frame);
   await ahead();
 }
-// Lost context (sleep, driver reset): the simplest correct recovery is a fresh page.
-cv.addEventListener('webglcontextlost', () => location.reload());
-if (gl && !reduce.matches) start().catch((e) => { console.error(e); document.documentElement.classList.remove('on'); });
+// Lost context (sleep, driver reset): the simplest correct recovery is a fresh page. If it is lost again within a
+// minute the graphics card is not coming back, and a page that keeps reloading is worse than a still one: show the poster.
+let lost = false;
+cv.addEventListener('webglcontextlost', () => {
+  let before = Infinity; try { before = +sessionStorage.lost || 0; sessionStorage.lost = Date.now(); } catch {}
+  if (Date.now() - before > 6e4) { location.reload(); return; }
+  lost = true; document.documentElement.classList.remove('on');
+});
+if (gl) start().catch((e) => { console.error(e); document.documentElement.classList.remove('on'); });
